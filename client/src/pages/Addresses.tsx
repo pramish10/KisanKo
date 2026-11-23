@@ -1,39 +1,440 @@
-import { MapPinIcon } from "lucide-react";
-import { useAppContext } from "../context/AppContext";
+import { useState } from "react";
+import {
+    BriefcaseIcon,
+    CheckCircle2Icon,
+    CrosshairIcon,
+    HomeIcon,
+    MapPinIcon,
+    PencilIcon,
+    PlusIcon,
+    Trash2Icon,
+    XIcon,
+} from "lucide-react";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import toast from "react-hot-toast";
+import { useAppContext, type AddressInput } from "../context/AppContext";
+import { iconsForLeafpad } from "../assets/assets";
+import type { Address } from "../types";
+
+const pinIcon = L.icon({
+    iconUrl: iconsForLeafpad.destination,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+});
+
+const DEFAULT_COORDS = { lat: 27.7172, lng: 85.324 }; // Kathmandu default
+
+const EMPTY_FORM: AddressInput = {
+    label: "Home",
+    address: "",
+    city: "",
+    state: "",
+    zip: "",
+    isDefault: false,
+    lat: DEFAULT_COORDS.lat,
+    lng: DEFAULT_COORDS.lng,
+};
+
+function LocationClickHandler({
+    onPick,
+}: {
+    onPick: (lat: number, lng: number) => void;
+}) {
+    useMapEvents({
+        click(e) {
+            onPick(Number(e.latlng.lat.toFixed(5)), Number(e.latlng.lng.toFixed(5)));
+        },
+    });
+    return null;
+}
+
+function RecenterMap({ lat, lng }: { lat: number; lng: number }) {
+    const map = useMap();
+    map.setView([lat, lng], map.getZoom());
+    return null;
+}
 
 const Addresses = () => {
-    const { addresses } = useAppContext();
+    const { addresses, addAddress, updateAddress, deleteAddress, setDefaultAddress } =
+        useAppContext();
+
+    const [showForm, setShowForm] = useState(false);
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [form, setForm] = useState<AddressInput>(EMPTY_FORM);
+    const [locating, setLocating] = useState(false);
+
+    const openAddForm = () => {
+        setEditingId(null);
+        setForm({ ...EMPTY_FORM, isDefault: addresses.length === 0 });
+        setShowForm(true);
+    };
+
+    const openEditForm = (addr: Address) => {
+        setEditingId(addr._id);
+        setForm({
+            label: addr.label,
+            address: addr.address,
+            city: addr.city,
+            state: addr.state,
+            zip: addr.zip,
+            isDefault: addr.isDefault,
+            lat: addr.lat,
+            lng: addr.lng,
+        });
+        setShowForm(true);
+    };
+
+    const closeForm = () => {
+        setShowForm(false);
+        setEditingId(null);
+    };
+
+    const handleLocateMe = () => {
+        if (!navigator.geolocation) {
+            toast.error("Geolocation is not supported by your browser");
+            return;
+        }
+        setLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                setForm((prev) => ({
+                    ...prev,
+                    lat: Number(pos.coords.latitude.toFixed(5)),
+                    lng: Number(pos.coords.longitude.toFixed(5)),
+                }));
+                toast.success("Pinned your current location");
+                setLocating(false);
+            },
+            () => {
+                toast.error("Unable to access location. You can click directly on the map.");
+                setLocating(false);
+            }
+        );
+    };
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!form.address.trim() || !form.city.trim() || !form.state.trim() || !form.zip.trim()) {
+            toast.error("Please fill in all address fields");
+            return;
+        }
+        if (editingId) {
+            updateAddress(editingId, form);
+        } else {
+            addAddress(form);
+        }
+        closeForm();
+    };
+
+    const getLabelIcon = (label: string) => {
+        if (label.toLowerCase() === "home") return HomeIcon;
+        if (label.toLowerCase() === "work") return BriefcaseIcon;
+        return MapPinIcon;
+    };
 
     return (
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-            <span className="text-xs font-semibold uppercase tracking-wider text-app-orange">
-                Account
-            </span>
-            <h1 className="text-3xl font-serif text-app-green mt-1 mb-6">Saved Addresses</h1>
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-16 min-h-[65vh] animate-fade-in">
+            {/* Header Row */}
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+                <div>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-app-green">My Addresses</h1>
+                    <p className="text-xs text-app-text-light mt-1">
+                        Manage your saved delivery locations for faster checkout
+                    </p>
+                </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {addresses.map((addr) => (
-                    <div
-                        key={addr._id}
-                        className="bg-white rounded-2xl border border-app-border p-5 space-y-2"
+                {!showForm && (
+                    <button
+                        type="button"
+                        onClick={openAddForm}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-medium transition-colors"
                     >
-                        <div className="flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-app-green">
-                                <MapPinIcon className="size-4 text-app-orange" />
-                                {addr.label}
-                            </span>
-                            {addr.isDefault && (
-                                <span className="px-2.5 py-0.5 rounded-full bg-app-green/10 text-app-green text-xs font-semibold">
-                                    Default
-                                </span>
-                            )}
-                        </div>
-                        <p className="text-sm text-app-text-light">
-                            {addr.address}, {addr.city}, {addr.state} {addr.zip}
-                        </p>
-                    </div>
-                ))}
+                        <PlusIcon className="size-4" />
+                        Add New Address
+                    </button>
+                )}
             </div>
+
+            {/* Add / Edit Address Form */}
+            {showForm && (
+                <div className="bg-white rounded-xl border border-app-border p-6 mb-8 animate-fade-in">
+                    <div className="flex items-center justify-between pb-4 border-b border-app-border mb-5">
+                        <h2 className="text-base font-bold text-app-green">
+                            {editingId ? "Edit Address" : "Add New Address"}
+                        </h2>
+                        <button
+                            type="button"
+                            onClick={closeForm}
+                            aria-label="Close form"
+                            className="p-1 text-app-text-light hover:text-app-text"
+                        >
+                            <XIcon className="size-5" />
+                        </button>
+                    </div>
+
+                    <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {/* Left Inputs */}
+                        <div className="space-y-4">
+                            {/* Label Selector */}
+                            <div>
+                                <label className="block text-xs font-semibold text-app-text mb-1.5">
+                                    Address Label
+                                </label>
+                                <div className="flex items-center gap-2">
+                                    {["Home", "Work", "Other"].map((lbl) => (
+                                        <button
+                                            key={lbl}
+                                            type="button"
+                                            onClick={() => setForm((p) => ({ ...p, label: lbl }))}
+                                            className={`px-4 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                                                form.label === lbl
+                                                    ? "bg-app-green text-white border-app-green"
+                                                    : "bg-white text-app-text border-app-border hover:border-app-green"
+                                            }`}
+                                        >
+                                            {lbl}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-app-text mb-1.5">
+                                    Street Address
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.address}
+                                    onChange={(e) =>
+                                        setForm((p) => ({ ...p, address: e.target.value }))
+                                    }
+                                    placeholder="e.g. Baneshwor Chowk, Street 4"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-app-border text-sm focus:border-app-green"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-app-text mb-1.5">
+                                        City
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={form.city}
+                                        onChange={(e) =>
+                                            setForm((p) => ({ ...p, city: e.target.value }))
+                                        }
+                                        placeholder="Kathmandu"
+                                        className="w-full px-3.5 py-2.5 rounded-lg border border-app-border text-sm focus:border-app-green"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-app-text mb-1.5">
+                                        State / Province
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={form.state}
+                                        onChange={(e) =>
+                                            setForm((p) => ({ ...p, state: e.target.value }))
+                                        }
+                                        placeholder="Bagmati"
+                                        className="w-full px-3.5 py-2.5 rounded-lg border border-app-border text-sm focus:border-app-green"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-app-text mb-1.5">
+                                    ZIP / Postal Code
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.zip}
+                                    onChange={(e) =>
+                                        setForm((p) => ({ ...p, zip: e.target.value }))
+                                    }
+                                    placeholder="44600"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-app-border text-sm focus:border-app-green"
+                                />
+                            </div>
+
+                            <label className="flex items-center gap-2 text-xs font-medium text-app-text cursor-pointer pt-1">
+                                <input
+                                    type="checkbox"
+                                    checked={form.isDefault}
+                                    onChange={(e) =>
+                                        setForm((p) => ({ ...p, isDefault: e.target.checked }))
+                                    }
+                                    className="accent-app-green size-4 rounded"
+                                />
+                                Set as default delivery address
+                            </label>
+
+                            <div className="flex items-center gap-3 pt-2">
+                                <button
+                                    type="submit"
+                                    className="px-6 py-2.5 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-semibold transition-colors"
+                                >
+                                    {editingId ? "Save Changes" : "Save Address"}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={closeForm}
+                                    className="px-5 py-2.5 rounded-lg border border-app-border hover:bg-app-cream text-sm font-medium text-app-text transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Right Interactive Map Pin Picker */}
+                        <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-app-text">
+                                    Pin Delivery Location (click map)
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={handleLocateMe}
+                                    disabled={locating}
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-app-orange hover:underline disabled:opacity-50"
+                                >
+                                    <CrosshairIcon className="size-3.5" />
+                                    {locating ? "Locating..." : "Use Current Location"}
+                                </button>
+                            </div>
+
+                            <div className="h-64 rounded-xl overflow-hidden border border-app-border relative z-0">
+                                <MapContainer
+                                    center={[form.lat, form.lng]}
+                                    zoom={13}
+                                    className="h-full w-full"
+                                >
+                                    <TileLayer
+                                        attribution="&copy; OpenStreetMap contributors"
+                                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                                    />
+                                    <RecenterMap lat={form.lat} lng={form.lng} />
+                                    <LocationClickHandler
+                                        onPick={(lat, lng) =>
+                                            setForm((prev) => ({ ...prev, lat, lng }))
+                                        }
+                                    />
+                                    <Marker position={[form.lat, form.lng]} icon={pinIcon} />
+                                </MapContainer>
+                            </div>
+
+                            <p className="text-[11px] text-app-text-light">
+                                Selected coordinates:{" "}
+                                <span className="font-mono text-app-text">
+                                    {form.lat}, {form.lng}
+                                </span>
+                            </p>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Saved Addresses Grid */}
+            {addresses.length === 0 ? (
+                <div className="bg-white rounded-xl border border-app-border p-12 text-center">
+                    <div className="size-14 rounded-full bg-app-cream flex-center mx-auto mb-3">
+                        <MapPinIcon className="size-7 text-app-green/45" />
+                    </div>
+                    <h3 className="text-base font-bold text-app-green mb-1">
+                        No saved addresses yet
+                    </h3>
+                    <p className="text-xs text-app-text-light mb-5">
+                        Add your home or office address for quick doorstep delivery.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={openAddForm}
+                        className="px-5 py-2.5 rounded-lg bg-app-green text-white text-sm font-medium hover:bg-app-green-light"
+                    >
+                        Add Address
+                    </button>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {addresses.map((addr) => {
+                        const LabelIcon = getLabelIcon(addr.label);
+                        return (
+                            <div
+                                key={addr._id}
+                                className={`bg-white rounded-xl border p-5 flex flex-col justify-between transition-all ${
+                                    addr.isDefault
+                                        ? "border-app-green ring-1 ring-app-green/20"
+                                        : "border-app-border hover:border-app-green/40"
+                                }`}
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between gap-2 mb-3">
+                                        <span className="inline-flex items-center gap-2 font-bold text-app-green text-sm">
+                                            <span className="size-8 rounded-lg bg-app-cream flex-center">
+                                                <LabelIcon className="size-4 text-app-orange" />
+                                            </span>
+                                            {addr.label}
+                                        </span>
+
+                                        {addr.isDefault && (
+                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-app-green/10 text-app-green text-xs font-semibold">
+                                                <CheckCircle2Icon className="size-3.5" />
+                                                Default
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="text-sm text-app-text-light space-y-0.5 leading-relaxed">
+                                        <p className="text-app-text font-medium">{addr.address}</p>
+                                        <p>
+                                            {addr.city}, {addr.state} {addr.zip}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="mt-5 pt-3.5 border-t border-app-border/70 flex items-center justify-between gap-2">
+                                    {!addr.isDefault ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setDefaultAddress(addr._id)}
+                                            className="text-xs font-semibold text-app-green hover:text-app-orange transition-colors"
+                                        >
+                                            Set as Default
+                                        </button>
+                                    ) : (
+                                        <span className="text-xs text-app-text-light">
+                                            Primary delivery location
+                                        </span>
+                                    )}
+
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => openEditForm(addr)}
+                                            aria-label="Edit address"
+                                            className="p-1.5 rounded-lg border border-app-border hover:border-app-green text-app-text-light hover:text-app-green transition-colors"
+                                        >
+                                            <PencilIcon className="size-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => deleteAddress(addr._id)}
+                                            aria-label="Delete address"
+                                            className="p-1.5 rounded-lg border border-app-border hover:border-app-error text-app-text-light hover:text-app-error transition-colors"
+                                        >
+                                            <Trash2Icon className="size-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
         </div>
     );
 };

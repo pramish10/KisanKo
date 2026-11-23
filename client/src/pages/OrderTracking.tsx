@@ -10,7 +10,7 @@ import {
     TruckIcon,
     UserCheckIcon,
 } from "lucide-react";
-import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
+import { MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useAppContext } from "../context/AppContext";
@@ -29,6 +29,12 @@ const destinationIcon = L.icon({
     iconUrl: iconsForLeafpad.destination,
     iconSize: [32, 32],
     iconAnchor: [16, 32],
+});
+
+const truckIcon = L.icon({
+    iconUrl: iconsForLeafpad.truck,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
 });
 
 const OrderTracking = () => {
@@ -64,6 +70,16 @@ const OrderTracking = () => {
     const historyMap = new Map(order.statusHistory.map((h) => [h.status, h]));
     const currentStepIndex = PROGRESS_STEPS.findIndex((s) => s.key === order.status);
 
+    const destCoords: [number, number] = [
+        order.shippingAddress.lat,
+        order.shippingAddress.lng,
+    ];
+    const isActiveDelivery = order.status !== "Delivered" && order.status !== "Cancelled";
+    const riderCoords: [number, number] = [
+        order.shippingAddress.lat + 0.008,
+        order.shippingAddress.lng - 0.009,
+    ];
+
     return (
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16 animate-fade-in">
             {/* Back Link */}
@@ -94,7 +110,7 @@ const OrderTracking = () => {
                 {/* Left 2 Columns */}
                 <div className="lg:col-span-2 space-y-6">
                     {/* Delivery OTP Card */}
-                    {order.deliveryOtp && order.status !== "Delivered" && (
+                    {order.deliveryOtp && isActiveDelivery && (
                         <div className="bg-app-green text-white rounded-xl p-5 sm:p-6">
                             <div className="flex items-center gap-3 mb-4">
                                 <div className="size-9 rounded-lg bg-white/10 flex-center">
@@ -120,10 +136,10 @@ const OrderTracking = () => {
                         </div>
                     )}
 
-                    {/* Leaflet Map */}
-                    <div className="bg-white rounded-xl border border-app-border overflow-hidden h-72 relative z-0">
+                    {/* Leaflet Live Tracking Map */}
+                    <div className="bg-white rounded-xl border border-app-border overflow-hidden h-72 sm:h-80 relative z-0">
                         <MapContainer
-                            center={[order.shippingAddress.lat, order.shippingAddress.lng]}
+                            center={destCoords}
                             zoom={14}
                             scrollWheelZoom={false}
                             className="h-full w-full"
@@ -132,14 +148,33 @@ const OrderTracking = () => {
                                 attribution="&copy; OpenStreetMap contributors"
                                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                             />
-                            <Marker
-                                position={[order.shippingAddress.lat, order.shippingAddress.lng]}
-                                icon={destinationIcon}
-                            >
+                            <Marker position={destCoords} icon={destinationIcon}>
                                 <Popup>
-                                    {order.shippingAddress.label}: {order.shippingAddress.address}
+                                    <strong>{order.shippingAddress.label}</strong>
+                                    <br />
+                                    {order.shippingAddress.address}, {order.shippingAddress.city}
                                 </Popup>
                             </Marker>
+
+                            {isActiveDelivery && order.deliveryPartner && (
+                                <>
+                                    <Marker position={riderCoords} icon={truckIcon}>
+                                        <Popup>
+                                            <strong>{order.deliveryPartner.name}</strong>
+                                            <br />
+                                            Delivery Partner · On the way
+                                        </Popup>
+                                    </Marker>
+                                    <Polyline
+                                        positions={[riderCoords, destCoords]}
+                                        pathOptions={{
+                                            color: "#f97316",
+                                            weight: 3,
+                                            dashArray: "6 6",
+                                        }}
+                                    />
+                                </>
+                            )}
                         </MapContainer>
                     </div>
 
@@ -159,7 +194,6 @@ const OrderTracking = () => {
 
                                 return (
                                     <div key={step.key} className="relative flex items-start gap-4">
-                                        {/* Vertical connector line */}
                                         {index < PROGRESS_STEPS.length - 1 && (
                                             <span
                                                 className={`absolute left-4 top-8 w-0.5 h-8 ${

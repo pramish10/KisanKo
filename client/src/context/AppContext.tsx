@@ -5,9 +5,12 @@ import {
     dummyAddressData,
     dummyCartData,
     dummyDashboardOrdersData,
+    dummyDeliveryPartnerData,
     dummyProducts,
 } from "../assets/assets";
 import type { Address, CartItem, Category, Order, Product, User } from "../types";
+
+export type AddressInput = Omit<Address, "_id">;
 
 interface AppContextType {
     currency: string;
@@ -31,7 +34,12 @@ interface AppContextType {
     tax: number;
     cartTotal: number;
     orders: Order[];
+    placeOrder: (address: Address, paymentMethod: "cash" | "online") => Order;
     addresses: Address[];
+    addAddress: (input: AddressInput) => Address;
+    updateAddress: (id: string, input: AddressInput) => void;
+    deleteAddress: (id: string) => void;
+    setDefaultAddress: (id: string) => void;
     searchQuery: string;
     setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
 }
@@ -42,7 +50,7 @@ const DEFAULT_DEMO_USER: User = {
     _id: "69bb6caf448f2d818db59122",
     name: "Pramish",
     email: "user@kisanko.com",
-    phone: "+1 (111) 123-4567",
+    phone: "+977 980-0000000",
     avatar: "",
     addresses: dummyAddressData,
     isAdmin: false,
@@ -64,14 +72,14 @@ const INITIAL_ORDERS: Order[] = dummyDashboardOrdersData.map((order) => ({
 }));
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
-    const currency = "$";
+    const currency = "NPR ";
     const [user, setUser] = useState<User | null>(DEFAULT_DEMO_USER);
     const [products] = useState<Product[]>(dummyProducts);
     const [categories] = useState<Category[]>(categoriesData);
     const [cart, setCart] = useState<CartItem[]>(dummyCartData);
     const [cartOpen, setCartOpen] = useState(false);
-    const [orders] = useState<Order[]>(INITIAL_ORDERS);
-    const [addresses] = useState<Address[]>(dummyAddressData);
+    const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+    const [addresses, setAddresses] = useState<Address[]>(dummyAddressData);
     const [searchQuery, setSearchQuery] = useState("");
 
     const loginUser = (email: string, _password: string) => {
@@ -150,8 +158,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     );
 
     const deliveryFee = useMemo(() => {
-        if (cartSubtotal === 0 || cartSubtotal >= 20) return 0;
-        return 4.99;
+        if (cartSubtotal === 0 || cartSubtotal >= 500) return 0;
+        return 50;
     }, [cartSubtotal]);
 
     const tax = useMemo(() => Number((cartSubtotal * 0.08).toFixed(2)), [cartSubtotal]);
@@ -160,6 +168,118 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         () => Number((cartSubtotal + deliveryFee + tax).toFixed(2)),
         [cartSubtotal, deliveryFee, tax]
     );
+
+    const addAddress = (input: AddressInput): Address => {
+        const newAddress: Address = {
+            ...input,
+            _id: `addr_${Date.now().toString(16)}`,
+            isDefault: addresses.length === 0 ? true : input.isDefault,
+        };
+        setAddresses((prev) => {
+            const updated = newAddress.isDefault
+                ? prev.map((a) => ({ ...a, isDefault: false }))
+                : prev;
+            return [newAddress, ...updated];
+        });
+        toast.success("Address saved successfully");
+        return newAddress;
+    };
+
+    const updateAddress = (id: string, input: AddressInput) => {
+        setAddresses((prev) =>
+            prev.map((addr) => {
+                if (addr._id === id) {
+                    return { ...addr, ...input };
+                }
+                return input.isDefault ? { ...addr, isDefault: false } : addr;
+            })
+        );
+        toast.success("Address updated");
+    };
+
+    const deleteAddress = (id: string) => {
+        setAddresses((prev) => {
+            const remaining = prev.filter((a) => a._id !== id);
+            if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
+                remaining[0] = { ...remaining[0], isDefault: true };
+            }
+            return remaining;
+        });
+        toast.success("Address removed");
+    };
+
+    const setDefaultAddress = (id: string) => {
+        setAddresses((prev) =>
+            prev.map((addr) => ({
+                ...addr,
+                isDefault: addr._id === id,
+            }))
+        );
+        toast.success("Default delivery address updated");
+    };
+
+    const placeOrder = (address: Address, paymentMethod: "cash" | "online"): Order => {
+        const now = new Date().toISOString();
+        const otp = String(Math.floor(100000 + Math.random() * 900000));
+        const assignedPartner = dummyDeliveryPartnerData[0];
+
+        const newOrder: Order = {
+            _id: `69d${Date.now().toString(16).slice(-13)}`,
+            user: user
+                ? { _id: user._id, name: user.name, email: user.email, phone: user.phone }
+                : DEFAULT_DEMO_USER._id,
+            items: cart.map(({ product, quantity }) => ({
+                product: product._id,
+                name: product.name,
+                image: product.image,
+                price: product.price,
+                quantity,
+                unit: product.unit,
+            })),
+            shippingAddress: {
+                label: address.label,
+                address: address.address,
+                city: address.city,
+                state: address.state,
+                zip: address.zip,
+                lat: address.lat,
+                lng: address.lng,
+            },
+            paymentMethod,
+            subtotal: cartSubtotal,
+            deliveryFee,
+            tax,
+            total: cartTotal,
+            status: "Placed",
+            statusHistory: [
+                {
+                    status: "Placed",
+                    timestamp: now,
+                    note: "Order placed successfully",
+                },
+            ],
+            deliveryPartner: assignedPartner
+                ? {
+                      _id: assignedPartner._id,
+                      name: assignedPartner.name,
+                      email: assignedPartner.email,
+                      phone: assignedPartner.phone,
+                      avatar: assignedPartner.avatar,
+                      vehicleType: "bike",
+                      isActive: assignedPartner.isActive,
+                      createdAt: assignedPartner.createdAt,
+                  }
+                : null,
+            deliveryOtp: otp,
+            isPaid: paymentMethod === "online",
+            createdAt: now,
+        };
+
+        setOrders((prev) => [newOrder, ...prev]);
+        setCart([]);
+        toast.success("Order placed successfully!");
+        return newOrder;
+    };
 
     const value: AppContextType = {
         currency,
@@ -183,7 +303,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         tax,
         cartTotal,
         orders,
+        placeOrder,
         addresses,
+        addAddress,
+        updateAddress,
+        deleteAddress,
+        setDefaultAddress,
         searchQuery,
         setSearchQuery,
     };

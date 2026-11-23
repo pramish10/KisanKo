@@ -59,7 +59,7 @@ const Navbar = () => {
                     <div className="max-w-7xl mx-auto flex items-center justify-center gap-3 flex-wrap text-center">
                         <span className="inline-flex items-center gap-1.5 font-medium">
                             <TruckIcon className="size-3.5 text-app-orange shrink-0" />
-                            Free delivery on orders above $20
+                            Free delivery on orders above NPR 500
                         </span>
                         <span className="hidden sm:inline text-white/30">|</span>
                         <span className="hidden sm:inline-flex items-center gap-1.5 font-medium">

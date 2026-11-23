@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 
-const FREE_DELIVERY_THRESHOLD = 20;
+const FREE_DELIVERY_THRESHOLD = 500;
 
 const CartSidebar = () => {
     const {
