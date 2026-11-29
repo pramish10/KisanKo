@@ -83,6 +83,8 @@ export interface AppContextType {
     axios: AxiosStatic;
     isSeller: boolean;
     setIsSeller: React.Dispatch<React.SetStateAction<boolean>>;
+    isDelivery: boolean;
+    setIsDelivery: React.Dispatch<React.SetStateAction<boolean>>;
     user: User | null;
     setUser: React.Dispatch<React.SetStateAction<User | null>>;
     fetchUser: () => Promise<void>;

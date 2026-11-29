@@ -25,7 +25,7 @@ import Loading from "./components/Loading";
 import { useAppContext } from "./context/AppContext";
 
 const App = () => {
-    const { isSeller } = useAppContext();
+    const { isSeller, isDelivery } = useAppContext();
 
     return (
         <>
@@ -58,7 +58,7 @@ const App = () => {
 
                 {/* Delivery Partner pages */}
                 <Route path="/delivery/login" element={<DeliveryLogin />} />
-                <Route path="/delivery" element={<DeliveryLayout />}>
+                <Route path="/delivery" element={isDelivery ? <DeliveryLayout /> : <DeliveryLogin />}>
                     <Route index element={<DeliveryDashboard />} />
                 </Route>
             </Routes>

@@ -16,9 +16,17 @@ const cookieOptions = {
 export const sellerLogin = async (req: Request, res: Response): Promise<void> => {
     try {
         const { email, password } = req.body;
+        const sellerEmail = process.env.SELLER_EMAIL?.trim();
+        const sellerPassword = process.env.SELLER_PASSWORD;
 
-        if (password === process.env.SELLER_PASSWORD && email === process.env.SELLER_EMAIL) {
-            const token = jwt.sign({ email }, process.env.JWT_SECRET as string, { expiresIn: '7d' });
+        if (
+            sellerEmail &&
+            sellerPassword &&
+            typeof email === 'string' &&
+            password === sellerPassword &&
+            email.trim().toLowerCase() === sellerEmail.toLowerCase()
+        ) {
+            const token = jwt.sign({ email: sellerEmail }, process.env.JWT_SECRET as string, { expiresIn: '7d' });
 
             res.cookie('sellerToken', token, {
                 ...cookieOptions,

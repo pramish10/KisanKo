@@ -12,7 +12,7 @@ const authSeller = async (req: Request, res: Response, next: NextFunction): Prom
     try {
         const tokenDecode = jwt.verify(sellerToken, process.env.JWT_SECRET as string) as JwtPayload;
 
-        if (tokenDecode.email === process.env.SELLER_EMAIL) {
+        if (tokenDecode.email === process.env.SELLER_EMAIL?.trim()) {
             next();
         } else {
             res.json({ success: false, message: 'Not Authorized' });

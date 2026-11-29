@@ -6,6 +6,7 @@ import connectDB from './configs/db.js';
 import connectCloudinary from './configs/cloudinary.js';
 import userRouter from './routes/userRoute.js';
 import sellerRouter from './routes/sellerRoute.js';
+import deliveryRouter from './routes/deliveryRoute.js';
 import productRouter from './routes/productRoute.js';
 import cartRouter from './routes/cartRoute.js';
 import addressRouter from './routes/addressRoute.js';
@@ -58,6 +59,7 @@ app.get('/', (_req: Request, res: Response) => {
 app.use('/api', ensureDatabaseConnection);
 app.use('/api/user', userRouter);
 app.use('/api/seller', sellerRouter);
+app.use('/api/delivery', deliveryRouter);
 app.use('/api/product', productRouter);
 app.use('/api/cart', cartRouter);
 app.use('/api/address', addressRouter);

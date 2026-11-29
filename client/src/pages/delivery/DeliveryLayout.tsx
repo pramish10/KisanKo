@@ -1,17 +1,31 @@
-import { Outlet, useNavigate } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import { LogOutIcon, TruckIcon } from "lucide-react";
 import { useState } from "react";
+import toast from "react-hot-toast";
 import type { DeliveryPartner } from "../../types";
 import { dummyDeliveryPartnerData } from "../../assets/assets";
+import { useAppContext } from "../../context/AppContext";
 
 export default function DeliveryLayout() {
-    const navigate = useNavigate();
+    const { axios, navigate, setIsDelivery } = useAppContext();
     const [partner] = useState<DeliveryPartner | null>(
         () => (dummyDeliveryPartnerData[0] as DeliveryPartner) ?? null
     );
 
-    const handleLogout = () => {
-        navigate("/delivery/login");
+    const handleLogout = async () => {
+        try {
+            const { data } = await axios.get("/api/delivery/logout");
+            if (data.success) {
+                toast.success(data.message);
+                setIsDelivery(false);
+                navigate("/delivery/login");
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
     };
 
     if (!partner) return null;

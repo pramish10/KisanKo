@@ -63,7 +63,7 @@ export default function SellerLogin() {
                             </div>
                             <h1 className="text-2xl font-semibold text-app-green mb-2">Seller Login</h1>
                             <p className="text-sm text-app-text-light">
-                                Sign in with your admin credentials to access the dashboard
+                                Sign in with your seller credentials to access the dashboard
                             </p>
                         </div>
 
@@ -81,7 +81,7 @@ export default function SellerLogin() {
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="w-full px-4 py-2.5 rounded-xl border border-app-border focus:border-app-green outline-none text-sm transition-colors"
-                                    placeholder="admin@kisanko.com"
+                                    placeholder="Enter your email"
                                 />
                             </div>
                             <div>

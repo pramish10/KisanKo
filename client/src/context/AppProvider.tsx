@@ -21,6 +21,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const currency = "NPR ";
     const navigate = useNavigate();
     const [isSeller, setIsSeller] = useState<boolean>(false);
+    const [isDelivery, setIsDelivery] = useState<boolean>(false);
     const [user, setUser] = useState<User | null>(null);
     const [products, setProducts] = useState<Product[]>([]);
     const [categories] = useState<Category[]>(categoriesData);
@@ -97,6 +98,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 setIsSeller(Boolean(data.success));
             } catch {
                 setIsSeller(false);
+            }
+
+            try {
+                const { data } = await axios.get("/api/delivery/is-auth");
+                setIsDelivery(Boolean(data.success));
+            } catch {
+                setIsDelivery(false);
             }
 
             try {
@@ -366,6 +374,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         axios,
         isSeller,
         setIsSeller,
+        isDelivery,
+        setIsDelivery,
         user,
         setUser,
         fetchUser,
