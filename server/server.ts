@@ -38,10 +38,14 @@ app.use('/api/cart', cartRouter);
 app.use('/api/address', addressRouter);
 app.use('/api/order', orderRouter);
 
-app.listen(port, (err?: Error) => {
-    if (err) {
-        console.error('Failed to start server:', err);
-        process.exit(1);
-    }
-    console.log(`Server is running on http://localhost:${port}`);
-});
+if (!process.env.VERCEL) {
+    app.listen(port, (err?: Error) => {
+        if (err) {
+            console.error('Failed to start server:', err);
+            process.exit(1);
+        }
+        console.log(`Server is running on http://localhost:${port}`);
+    });
+}
+
+export default app;
