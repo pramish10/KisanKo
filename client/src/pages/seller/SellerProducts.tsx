@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { PlusIcon, EditIcon, XIcon } from "lucide-react";
+import { PlusIcon, EditIcon, XIcon, AlertTriangleIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppContext } from "../../context/AppContext";
 
@@ -12,6 +13,17 @@ export default function SellerProducts() {
     useEffect(() => {
         fetchProducts();
     }, [fetchProducts]);
+
+    useEffect(() => {
+        if (!productToDelete) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && !deleting) {
+                setProductToDelete(null);
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [productToDelete, deleting]);
 
     const toggleStock = async (id: string, inStock: boolean) => {
         try {
@@ -160,44 +172,57 @@ export default function SellerProducts() {
                 </div>
             </div>
 
-            {productToDelete && (
-                <div
-                    className="fixed inset-0 bg-black/40 z-50 flex-center p-4"
-                    onClick={() => !deleting && setProductToDelete(null)}
-                >
+            {productToDelete &&
+                createPortal(
                     <div
-                        className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-lg animate-fade-in"
-                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="delete-product-title"
+                        className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-[100] flex-center p-4"
+                        onClick={() => !deleting && setProductToDelete(null)}
                     >
-                        <h3 className="text-lg font-semibold text-red-600 mb-2">Delete Product</h3>
-                        <p className="text-sm text-zinc-600 mb-6">
-                            Do you really want to delete{" "}
-                            <span className="font-semibold text-zinc-900">
-                                &ldquo;{productToDelete.name}&rdquo;
-                            </span>
-                            ? This action cannot be undone.
-                        </p>
-                        <div className="flex gap-2">
-                            <button
-                                type="button"
-                                disabled={deleting}
-                                onClick={() => setProductToDelete(null)}
-                                className="flex-1 py-2.5 text-sm font-medium text-zinc-600 bg-zinc-100 rounded-xl hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+                        <div
+                            className="bg-white rounded-2xl p-6 w-full max-w-xs shadow-2xl border border-app-border text-center animate-fade-in"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="size-12 rounded-full bg-red-100 text-red-600 flex-center mx-auto mb-4">
+                                <AlertTriangleIcon className="size-6" />
+                            </div>
+                            <h3
+                                id="delete-product-title"
+                                className="text-lg font-semibold text-zinc-900 mb-2"
                             >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                disabled={deleting}
-                                onClick={handleConfirmDelete}
-                                className="flex-1 py-2.5 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                                {deleting ? "Deleting..." : "Delete"}
-                            </button>
+                                Delete Product?
+                            </h3>
+                            <p className="text-sm text-zinc-500 mb-6 leading-relaxed">
+                                Do you really want to delete{" "}
+                                <span className="font-semibold text-zinc-900">
+                                    &ldquo;{productToDelete.name}&rdquo;
+                                </span>
+                                ? This action cannot be undone.
+                            </p>
+                            <div className="flex gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={deleting}
+                                    onClick={() => setProductToDelete(null)}
+                                    className="flex-1 py-2.5 text-sm font-medium text-zinc-700 bg-zinc-100 rounded-xl hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={deleting}
+                                    onClick={handleConfirmDelete}
+                                    className="flex-1 py-2.5 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    {deleting ? "Deleting..." : "Delete"}
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
         </>
     );
 }
