@@ -1,6 +1,14 @@
 import { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 
+const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+
+const cookieOptions = {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: (isProduction ? 'none' : 'strict') as 'none' | 'strict',
+};
+
 // Login Seller : /api/seller/login
 export const sellerLogin = async (req: Request, res: Response): Promise<void> => {
     try {
@@ -10,9 +18,7 @@ export const sellerLogin = async (req: Request, res: Response): Promise<void> =>
             const token = jwt.sign({ email }, process.env.JWT_SECRET as string, { expiresIn: '7d' });
 
             res.cookie('sellerToken', token, {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === 'production',
-                sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+                ...cookieOptions,
                 maxAge: 7 * 24 * 60 * 60 * 1000,
             });
 
@@ -41,11 +47,7 @@ export const isSellerAuth = async (_req: Request, res: Response): Promise<void> 
 // Logout Seller : /api/seller/logout
 export const sellerLogout = async (_req: Request, res: Response): Promise<void> => {
     try {
-        res.clearCookie('sellerToken', {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
-        });
+        res.clearCookie('sellerToken', cookieOptions);
 
         res.json({ success: true, message: 'Logged Out' });
     } catch (error) {

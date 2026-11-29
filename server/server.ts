@@ -15,11 +15,22 @@ import { stripeWebhooks } from './controllers/orderController.js';
 const app = express();
 const port = process.env.PORT || 4000;
 
+app.set('trust proxy', 1);
+
 await connectDB();
 await connectCloudinary();
 
 // Allow multiple origins
-const allowedOrigins: string[] = ['http://localhost:5173'];
+const envOrigins = (process.env.FRONTEND_URL || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+const allowedOrigins: string[] = [
+    'http://localhost:5173',
+    'https://kisan-ko.vercel.app',
+    ...envOrigins,
+];
 
 app.post('/stripe', express.raw({ type: 'application/json' }), stripeWebhooks);
 

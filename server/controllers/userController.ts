@@ -3,6 +3,14 @@ import User from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
+const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+
+const cookieOptions = {
+    httpOnly: true, // Prevent JavaScript to access cookie
+    secure: isProduction, // Use secure cookies in production
+    sameSite: (isProduction ? 'none' : 'strict') as 'none' | 'strict', // Allow cross-site cookies in production
+};
+
 // Register User : /api/user/register
 export const register = async (req: Request, res: Response): Promise<void> => {
     try {
@@ -27,9 +35,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET as string, { expiresIn: '7d' });
 
         res.cookie('token', token, {
-            httpOnly: true, // Prevent JavaScript to access cookie
-            secure: process.env.NODE_ENV === 'production', // Use secure cookies in production
-            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict', // CSRF protection
+            ...cookieOptions,
             maxAge: 7 * 24 * 60 * 60 * 1000, // Cookie expiration time
         });
 
@@ -68,9 +74,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET as string, { expiresIn: '7d' });
 
         res.cookie('token', token, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+            ...cookieOptions,
             maxAge: 7 * 24 * 60 * 60 * 1000,
         });
 
@@ -98,11 +102,7 @@ export const isAuth = async (req: Request, res: Response): Promise<void> => {
 // Logout User : /api/user/logout
 export const logout = async (_req: Request, res: Response): Promise<void> => {
     try {
-        res.clearCookie('token', {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
-        });
+        res.clearCookie('token', cookieOptions);
 
         res.json({ success: true, message: 'Logged Out' });
     } catch (error) {

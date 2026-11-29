@@ -12,7 +12,7 @@ import {
 } from "./AppContext";
 
 axios.defaults.withCredentials = true;
-axios.defaults.baseURL = import.meta.env.VITE_BACKEND_URL;
+axios.defaults.baseURL = (import.meta.env.VITE_BACKEND_URL || "").trim().replace(/\/+$/, "");
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
     const currency = "NPR ";
