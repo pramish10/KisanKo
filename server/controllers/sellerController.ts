@@ -1,5 +1,8 @@
 import { Request, Response } from "express";
 import jwt from "jsonwebtoken";
+import Order from "../models/Order.js";
+import Product from "../models/Product.js";
+import User from "../models/User.js";
 
 const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 
@@ -50,6 +53,40 @@ export const sellerLogout = async (_req: Request, res: Response): Promise<void> 
         res.clearCookie('sellerToken', cookieOptions);
 
         res.json({ success: true, message: 'Logged Out' });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'Something went wrong';
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// Seller Dashboard Stats : /api/seller/dashboard
+export const sellerDashboard = async (_req: Request, res: Response): Promise<void> => {
+    try {
+        const validOrderFilter = { $or: [{ paymentType: 'COD' }, { isPaid: true }] };
+
+        const [totalOrders, totalUsers, totalProducts, outOfStock, recentOrders] = await Promise.all([
+            Order.countDocuments(validOrderFilter),
+            User.countDocuments(),
+            Product.countDocuments(),
+            Product.countDocuments({ $or: [{ inStock: false }, { stock: { $lte: 0 } }] }),
+            Order.find(validOrderFilter)
+                .populate('items.product address')
+                .populate('userId', 'name email')
+                .sort({ createdAt: -1 })
+                .limit(5),
+        ]);
+
+        res.json({
+            success: true,
+            stats: {
+                totalOrders,
+                totalUsers,
+                totalProducts,
+                outOfStock,
+                recentOrders,
+            },
+        });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Something went wrong';
         console.log(message);

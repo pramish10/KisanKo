@@ -1,41 +1,56 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { PackageIcon, UsersIcon, ShoppingBagIcon, AlertTriangleIcon } from "lucide-react";
+import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
-import { dummyAdminDashboardData, statusColors } from "../../assets/assets";
-import { useAppContext } from "../../context/AppContext";
+import { statusColors } from "../../assets/assets";
+import { normalizeBackendOrder, useAppContext } from "../../context/AppContext";
+import type { Order } from "../../types";
 
 interface Stats {
     totalOrders: number;
     totalUsers: number;
     totalProducts: number;
     outOfStock: number;
-    recentOrders: any[];
+    recentOrders: Order[];
 }
 
 export default function SellerDashboard() {
 
-    const { currency } = useAppContext();
+    const { currency, axios } = useAppContext();
 
     const [stats, setStats] = useState<Stats | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const timer = setTimeout(() => {
-            setStats(dummyAdminDashboardData);
-            setLoading(false);
-        }, 500);
-        return () => clearTimeout(timer);
-    }, []);
+        const fetchDashboard = async () => {
+            try {
+                const { data } = await axios.get("/api/seller/dashboard");
+                if (data.success && data.stats) {
+                    setStats({
+                        ...data.stats,
+                        recentOrders: (data.stats.recentOrders || []).map(normalizeBackendOrder),
+                    });
+                } else {
+                    toast.error(data.message || "Failed to load dashboard");
+                }
+            } catch (error) {
+                const message = error instanceof Error ? error.message : "Something went wrong";
+                toast.error(message);
+            } finally {
+                setLoading(false);
+            }
+        };
 
-    const cards = stats
-        ? [
-            { label: "Total Orders", value: stats.totalOrders, icon: ShoppingBagIcon },
-            { label: "Total Users", value: stats.totalUsers, icon: UsersIcon },
-            { label: "Total Products", value: stats.totalProducts, icon: PackageIcon },
-            { label: "Out of Stock", value: stats.outOfStock, icon: AlertTriangleIcon },
-        ]
-        : [];
+        fetchDashboard();
+    }, [axios]);
+
+    const cards = [
+        { label: "Total Orders", value: stats?.totalOrders ?? 0, icon: ShoppingBagIcon },
+        { label: "Total Users", value: stats?.totalUsers ?? 0, icon: UsersIcon },
+        { label: "Total Products", value: stats?.totalProducts ?? 0, icon: PackageIcon },
+        { label: "Out of Stock", value: stats?.outOfStock ?? 0, icon: AlertTriangleIcon },
+    ];
 
     if (loading) return <Loading />;
 
@@ -77,28 +92,34 @@ export default function SellerDashboard() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-app-border">
-                            {stats?.recentOrders.length === 0 ? (
+                            {!stats || stats.recentOrders.length === 0 ? (
                                 <tr>
                                     <td colSpan={6} className="px-6 py-8 text-center text-zinc-500">No orders yet.</td>
                                 </tr>
                             ) : (
-                                stats?.recentOrders.map((order: any) => (
-                                    <tr key={order._id} className="hover:bg-zinc-50/50 transition-colors">
-                                        <td className="px-6 py-4 font-mono text-xs text-zinc-500">#{order._id.slice(-6).toUpperCase()}</td>
-                                        <td className="px-6 py-4">
-                                            <p className="font-medium text-zinc-900">{order.user?.name || "—"}</p>
-                                            <p className="text-xs text-zinc-500">{order.user?.email || ""}</p>
-                                        </td>
-                                        <td className="px-6 py-4 text-zinc-600">{order.items?.length || 0} items</td>
-                                        <td className="px-6 py-4 font-medium">{currency}{order.total?.toFixed(2)}</td>
-                                        <td className="px-6 py-4">
-                                            <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${statusColors[order.status] || "bg-zinc-100 text-zinc-600"}`}>
-                                                {order.status}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 text-zinc-500">{new Date(order.createdAt).toLocaleDateString()}</td>
-                                    </tr>
-                                ))
+                                stats.recentOrders.map((order) => {
+                                    const customer =
+                                        typeof order.user === "object" && order.user !== null
+                                            ? order.user
+                                            : null;
+                                    return (
+                                        <tr key={order._id} className="hover:bg-zinc-50/50 transition-colors">
+                                            <td className="px-6 py-4 font-mono text-xs text-zinc-500">#{order._id.slice(-6).toUpperCase()}</td>
+                                            <td className="px-6 py-4">
+                                                <p className="font-medium text-zinc-900">{customer?.name || "—"}</p>
+                                                <p className="text-xs text-zinc-500">{customer?.email || ""}</p>
+                                            </td>
+                                            <td className="px-6 py-4 text-zinc-600">{order.items?.length || 0} items</td>
+                                            <td className="px-6 py-4 font-medium">{currency}{order.total?.toFixed(2)}</td>
+                                            <td className="px-6 py-4">
+                                                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${statusColors[order.status] || "bg-zinc-100 text-zinc-600"}`}>
+                                                    {order.status}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 text-zinc-500">{new Date(order.createdAt).toLocaleDateString()}</td>
+                                        </tr>
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>

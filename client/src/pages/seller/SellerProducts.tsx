@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { PlusIcon, EditIcon, XIcon } from "lucide-react";
 import toast from "react-hot-toast";
@@ -5,6 +6,10 @@ import { useAppContext } from "../../context/AppContext";
 
 export default function SellerProducts() {
     const { currency, products, axios, fetchProducts } = useAppContext();
+
+    useEffect(() => {
+        fetchProducts();
+    }, [fetchProducts]);
 
     const toggleStock = async (id: string, inStock: boolean) => {
         try {
