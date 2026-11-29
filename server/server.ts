@@ -3,12 +3,19 @@ import cookieParser from 'cookie-parser';
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import connectDB from './configs/db.js';
+import connectCloudinary from './configs/cloudinary.js';
 import userRouter from './routes/userRoute.js';
+import sellerRouter from './routes/sellerRoute.js';
+import productRouter from './routes/productRoute.js';
+import cartRouter from './routes/cartRoute.js';
+import addressRouter from './routes/addressRoute.js';
+import orderRouter from './routes/orderRoute.js';
 
 const app = express();
 const port = process.env.PORT || 4000;
 
 await connectDB();
+await connectCloudinary();
 
 // Allow multiple origins
 const allowedOrigins: string[] = ['http://localhost:5173'];
@@ -22,6 +29,11 @@ app.get('/', (_req: Request, res: Response) => {
     res.send('API is Working');
 });
 app.use('/api/user', userRouter);
+app.use('/api/seller', sellerRouter);
+app.use('/api/product', productRouter);
+app.use('/api/cart', cartRouter);
+app.use('/api/address', addressRouter);
+app.use('/api/order', orderRouter);
 
 app.listen(port, (err?: Error) => {
     if (err) {
