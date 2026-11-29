@@ -5,32 +5,32 @@ import L from "leaflet";
 import { useEffect } from "react";
 import "leaflet/dist/leaflet.css";
 
+// Custom delivery truck icon
+const truckIcon = new L.Icon({
+    iconUrl: iconsForLeafpad.truck,
+    iconSize: [36, 36],
+    iconAnchor: [18, 36],
+    popupAnchor: [0, -36],
+});
+
+// Destination pin icon
+const destinationIcon = new L.Icon({
+    iconUrl: iconsForLeafpad.destination,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+    popupAnchor: [0, -32],
+});
+
+// Component to re-center map when location changes
+function MapUpdater({ center }: { center: [number, number] }) {
+    const map = useMap();
+    useEffect(() => {
+        map.setView(center, map.getZoom());
+    }, [center, map]);
+    return null;
+}
+
 export default function LiveMap({ order, liveLocation }: { order: any, liveLocation: any }) {
-
-    // Custom delivery truck icon
-    const truckIcon = new L.Icon({
-        iconUrl: iconsForLeafpad.truck,
-        iconSize: [36, 36],
-        iconAnchor: [18, 36],
-        popupAnchor: [0, -36],
-    });
-
-    // Destination pin icon
-    const destinationIcon = new L.Icon({
-        iconUrl: iconsForLeafpad.destination,
-        iconSize: [32, 32],
-        iconAnchor: [16, 32],
-        popupAnchor: [0, -32],
-    });
-
-    // Component to re-center map when location changes
-    function MapUpdater({ center }: { center: [number, number] }) {
-        const map = useMap();
-        useEffect(() => {
-            map.setView(center, map.getZoom());
-        }, [center, map]);
-        return null;
-    }
 
     return (
         <>

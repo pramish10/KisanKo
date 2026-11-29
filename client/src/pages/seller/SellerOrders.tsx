@@ -16,18 +16,13 @@ export default function SellerOrders() {
     const [assignModal, setAssignModal] = useState<string | null>(null);
     const [selectedPartner, setSelectedPartner] = useState("");
 
-    const fetchOrders = async () => {
-        setOrders(dummyDashboardOrdersData);
-        setTimeout(() => setLoading(false), 500);
-    };
-
-    const fetchPartners = async () => {
-        setPartners(dummyDeliveryPartnerData as DeliveryPartner[]);
-    };
-
     useEffect(() => {
-        fetchOrders();
-        fetchPartners();
+        const timer = setTimeout(() => {
+            setOrders(dummyDashboardOrdersData);
+            setPartners(dummyDeliveryPartnerData as DeliveryPartner[]);
+            setLoading(false);
+        }, 500);
+        return () => clearTimeout(timer);
     }, []);
 
     const handleStatusChange = async (id: string, newStatus: string) => {

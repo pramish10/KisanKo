@@ -1,17 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PackageIcon, NavigationIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import OtpModal from "../../components/Delivery/OtpModal";
 import CancelModal from "../../components/Delivery/CancelModal";
 import DeliveryOrderCard from "../../components/Delivery/DeliveryOrderCard";
-import Loading from "../../components/Loading";
 import type { Order } from "../../types";
 import { dummyDashboardOrdersData } from "../../assets/assets";
 
 export default function DeliveryDashboard() {
 
-    const [orders, setOrders] = useState<Order[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [orders, setOrders] = useState<Order[]>(() => dummyDashboardOrdersData as unknown as Order[]);
     const [tab, setTab] = useState<"active" | "completed">("active");
     const [tracking, setTracking] = useState(false);
 
@@ -23,16 +21,6 @@ export default function DeliveryDashboard() {
     // Cancel modal
     const [cancelModal, setCancelModal] = useState<string | null>(null);
     const [cancelReason, setCancelReason] = useState("");
-
-    const fetchOrders = async () => {
-        setLoading(true);
-        setOrders(dummyDashboardOrdersData as any);
-        setLoading(false);
-    };
-
-    useEffect(() => {
-        fetchOrders();
-    }, [tab]);
 
     const handleUpdateStatus = async (orderId: string, status: string) => {
         setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
@@ -81,9 +69,7 @@ export default function DeliveryDashboard() {
             </div>
 
             {/* Orders */}
-            {loading ? (
-                <Loading />
-            ) : orders.length === 0 ? (
+            {orders.length === 0 ? (
                 <div className="text-center py-16 bg-white rounded-2xl border border-app-border">
                     <PackageIcon className="size-12 text-app-border mx-auto mb-3" />
                     <p className="text-lg font-semibold text-zinc-900 mb-1">No {tab} deliveries</p>

@@ -14,15 +14,12 @@ export default function SellerProducts() {
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const fetchProducts = async () => {
-        setProducts(dummyProducts);
-        setTimeout(() => {
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setProducts(dummyProducts);
             setLoading(false);
         }, 500);
-    };
-
-    useEffect(() => {
-        fetchProducts();
+        return () => clearTimeout(timer);
     }, []);
 
     const handleMarkOutOfStock = async (id: string, name: string) => {

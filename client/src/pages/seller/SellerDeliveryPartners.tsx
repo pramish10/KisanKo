@@ -12,13 +12,12 @@ export default function SellerDeliveryPartners() {
     const [saving, setSaving] = useState(false);
     const [form, setForm] = useState({ name: "", email: "", password: "", phone: "", vehicleType: "bike" });
 
-    const fetchPartners = async () => {
-        setPartners(dummyDeliveryPartnerData as DeliveryPartner[]);
-        setTimeout(() => setLoading(false), 500);
-    };
-
     useEffect(() => {
-        fetchPartners();
+        const timer = setTimeout(() => {
+            setPartners(dummyDeliveryPartnerData as DeliveryPartner[]);
+            setLoading(false);
+        }, 500);
+        return () => clearTimeout(timer);
     }, []);
 
     const handleSubmit = async (e: FormEvent) => {
