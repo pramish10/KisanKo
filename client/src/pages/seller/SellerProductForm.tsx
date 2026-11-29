@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useRef, type FormEvent } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeftIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import { categoriesData } from "../../assets/assets";
 import Loading from "../../components/Loading";
 import { useAppContext } from "../../context/AppContext";
+import type { Product } from "../../types";
 
 const INITIAL_FORM_DATA = {
     name: "",
@@ -18,40 +19,41 @@ const INITIAL_FORM_DATA = {
     isOrganic: false,
 };
 
+const getFormDataFromProduct = (product: Product) => ({
+    name: product.name,
+    description: product.description,
+    price: String(product.price),
+    originalPrice: product.originalPrice ? String(product.originalPrice) : "",
+    image: product.image,
+    category: product.category,
+    unit: product.unit,
+    stock: String(product.stock),
+    isOrganic: product.isOrganic,
+});
+
 export default function SellerProductForm() {
     const { id } = useParams();
-    const { currency, axios, products, fetchProducts } = useAppContext();
+    const { currency, axios, products, fetchProducts, navigate } = useAppContext();
     const isEdit = Boolean(id);
+    const foundProduct = isEdit ? products.find((p) => p._id === id) : undefined;
+    const formKey = isEdit ? (foundProduct ? foundProduct._id : "loading") : "new";
 
-    const [loading, setLoading] = useState(isEdit);
+    const [syncedKey, setSyncedKey] = useState(formKey);
     const [saving, setSaving] = useState(false);
     const [imageFile, setImageFile] = useState<File | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-    const [formData, setFormData] = useState(INITIAL_FORM_DATA);
+    const [formData, setFormData] = useState(() =>
+        foundProduct ? getFormDataFromProduct(foundProduct) : INITIAL_FORM_DATA
+    );
 
-    useEffect(() => {
-        const fetchData = async () => {
-            if (isEdit) {
-                const found = products.find((p) => p._id === id);
-                if (found) {
-                    setFormData({
-                        name: found.name,
-                        description: found.description,
-                        price: String(found.price),
-                        originalPrice: found.originalPrice ? String(found.originalPrice) : "",
-                        image: found.image,
-                        category: found.category,
-                        unit: found.unit,
-                        stock: String(found.stock),
-                        isOrganic: found.isOrganic,
-                    });
-                }
-            }
-            setLoading(false);
-        };
-        fetchData();
-    }, [id, isEdit, products]);
+    if (formKey !== syncedKey) {
+        setSyncedKey(formKey);
+        setFormData(foundProduct ? getFormDataFromProduct(foundProduct) : INITIAL_FORM_DATA);
+        setImageFile(null);
+    }
+
+    const loading = isEdit && !foundProduct && products.length === 0;
 
     const handleSubmit = async (e: FormEvent) => {
         try {
@@ -64,6 +66,7 @@ export default function SellerProductForm() {
 
             setSaving(true);
 
+            const stock = Number(formData.stock);
             const productData = {
                 name: formData.name,
                 description: formData.description,
@@ -71,22 +74,31 @@ export default function SellerProductForm() {
                 price: Number(formData.price),
                 originalPrice: formData.originalPrice ? Number(formData.originalPrice) : 0,
                 unit: formData.unit,
-                stock: Number(formData.stock),
+                stock,
+                inStock: stock > 0,
                 isOrganic: formData.isOrganic,
                 image: formData.image,
             };
 
             const payload = new FormData();
+            if (isEdit && id) {
+                payload.append("id", id);
+            }
             payload.append("productData", JSON.stringify(productData));
             if (imageFile) {
                 payload.append("images", imageFile);
             }
 
-            const { data } = await axios.post("/api/product/add", payload);
+            const endpoint = isEdit ? "/api/product/update" : "/api/product/add";
+            const { data } = await axios.post(endpoint, payload);
 
             if (data.success) {
                 toast.success(data.message);
                 await fetchProducts();
+                if (isEdit) {
+                    navigate("/seller/products");
+                    return;
+                }
                 setFormData(INITIAL_FORM_DATA);
                 setImageFile(null);
                 if (fileInputRef.current) {

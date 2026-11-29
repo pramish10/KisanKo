@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { PlusIcon, EditIcon, XIcon } from "lucide-react";
 import toast from "react-hot-toast";
@@ -6,6 +6,8 @@ import { useAppContext } from "../../context/AppContext";
 
 export default function SellerProducts() {
     const { currency, products, axios, fetchProducts } = useAppContext();
+    const [productToDelete, setProductToDelete] = useState<{ id: string; name: string } | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     useEffect(() => {
         fetchProducts();
@@ -26,9 +28,24 @@ export default function SellerProducts() {
         }
     };
 
-    const handleMarkOutOfStock = async (id: string, name: string) => {
-        if (!window.confirm(`Are you sure you want to mark "${name}" as out of stock?`)) return;
-        await toggleStock(id, false);
+    const handleConfirmDelete = async () => {
+        if (!productToDelete) return;
+        try {
+            setDeleting(true);
+            const { data } = await axios.post("/api/product/delete", { id: productToDelete.id });
+            if (data.success) {
+                await fetchProducts();
+                toast.success(data.message);
+                setProductToDelete(null);
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        } finally {
+            setDeleting(false);
+        }
     };
 
     return (
@@ -62,7 +79,7 @@ export default function SellerProducts() {
                                 </tr>
                             ) : (
                                 products.map((product) => {
-                                    const isInStock = product.inStock ?? product.stock > 0;
+                                    const isInStock = (product.inStock ?? true) && product.stock > 0;
                                     return (
                                         <tr key={product._id} className="hover:bg-zinc-50/50 transition-colors">
                                             <td className="px-6 py-4">
@@ -113,14 +130,21 @@ export default function SellerProducts() {
                                                 <div className="flex items-center justify-end gap-2">
                                                     <Link
                                                         to={`/seller/products/${product._id}/edit`}
+                                                        title="Edit Product"
                                                         className="p-2 text-zinc-500 hover:text-app-orange bg-zinc-100 hover:bg-orange-50 rounded-lg transition-colors"
                                                     >
                                                         <EditIcon className="size-4" />
                                                     </Link>
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleMarkOutOfStock(product._id, product.name)}
-                                                        title="Mark Out of Stock"
+                                                        onClick={() =>
+                                                            setProductToDelete({
+                                                                id: product._id,
+                                                                name: product.name,
+                                                            })
+                                                        }
+                                                        title="Delete Product"
+                                                        aria-label={`Delete ${product.name}`}
                                                         className="p-2 text-zinc-500 hover:text-red-600 bg-zinc-100 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                                                     >
                                                         <XIcon className="size-4" />
@@ -135,6 +159,45 @@ export default function SellerProducts() {
                     </table>
                 </div>
             </div>
+
+            {productToDelete && (
+                <div
+                    className="fixed inset-0 bg-black/40 z-50 flex-center p-4"
+                    onClick={() => !deleting && setProductToDelete(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-lg animate-fade-in"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <h3 className="text-lg font-semibold text-red-600 mb-2">Delete Product</h3>
+                        <p className="text-sm text-zinc-600 mb-6">
+                            Do you really want to delete{" "}
+                            <span className="font-semibold text-zinc-900">
+                                &ldquo;{productToDelete.name}&rdquo;
+                            </span>
+                            ? This action cannot be undone.
+                        </p>
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                disabled={deleting}
+                                onClick={() => setProductToDelete(null)}
+                                className="flex-1 py-2.5 text-sm font-medium text-zinc-600 bg-zinc-100 rounded-xl hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deleting}
+                                onClick={handleConfirmDelete}
+                                className="flex-1 py-2.5 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                {deleting ? "Deleting..." : "Delete"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </>
     );
 }
