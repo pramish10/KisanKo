@@ -17,11 +17,16 @@ import SellerProducts from "./pages/seller/SellerProducts";
 import SellerProductForm from "./pages/seller/SellerProductForm";
 import SellerOrders from "./pages/seller/SellerOrders";
 import SellerDeliveryPartners from "./pages/seller/SellerDeliveryPartners";
+import SellerLogin from "./components/seller/SellerLogin";
 import DeliveryLogin from "./pages/delivery/DeliveryLogin";
 import DeliveryLayout from "./pages/delivery/DeliveryLayout";
 import DeliveryDashboard from "./pages/delivery/DeliveryDashboard";
+import Loading from "./components/Loading";
+import { useAppContext } from "./context/AppContext";
 
 const App = () => {
+    const { isSeller } = useAppContext();
+
     return (
         <>
             <Toaster position="top-right" />
@@ -38,10 +43,11 @@ const App = () => {
                     <Route path="orders/:id" element={<OrderTracking />} />
                     <Route path="checkout" element={<Checkout />} />
                     <Route path="addresses" element={<Addresses />} />
+                    <Route path="loader" element={<Loading />} />
                 </Route>
 
                 {/* Seller pages */}
-                <Route path="/seller" element={<SellerLayout />}>
+                <Route path="/seller" element={isSeller ? <SellerLayout /> : <SellerLogin />}>
                     <Route index element={<SellerDashboard />} />
                     <Route path="products" element={<SellerProducts />} />
                     <Route path="products/new" element={<SellerProductForm />} />

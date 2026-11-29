@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     BriefcaseIcon,
     CheckCircle2Icon,
@@ -57,13 +57,27 @@ function RecenterMap({ lat, lng }: { lat: number; lng: number }) {
 }
 
 const Addresses = () => {
-    const { addresses, addAddress, updateAddress, deleteAddress, setDefaultAddress } =
-        useAppContext();
+    const {
+        user,
+        navigate,
+        addresses,
+        addAddress,
+        updateAddress,
+        deleteAddress,
+        setDefaultAddress,
+    } = useAppContext();
 
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [form, setForm] = useState<AddressInput>(EMPTY_FORM);
     const [locating, setLocating] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        if (!user) {
+            navigate("/login");
+        }
+    }, [user, navigate]);
 
     const openAddForm = () => {
         setEditingId(null);
@@ -114,18 +128,26 @@ const Addresses = () => {
         );
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!form.address.trim() || !form.city.trim() || !form.state.trim() || !form.zip.trim()) {
             toast.error("Please fill in all address fields");
             return;
         }
-        if (editingId) {
-            updateAddress(editingId, form);
-        } else {
-            addAddress(form);
+        setSaving(true);
+        try {
+            if (editingId) {
+                updateAddress(editingId, form);
+                closeForm();
+            } else {
+                const ok = await addAddress(form);
+                if (ok) {
+                    closeForm();
+                }
+            }
+        } finally {
+            setSaving(false);
         }
-        closeForm();
     };
 
     const getLabelIcon = (label: string) => {
@@ -276,9 +298,10 @@ const Addresses = () => {
                             <div className="flex items-center gap-3 pt-2">
                                 <button
                                     type="submit"
-                                    className="px-6 py-2.5 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-semibold transition-colors"
+                                    disabled={saving}
+                                    className="px-6 py-2.5 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                                 >
-                                    {editingId ? "Save Changes" : "Save Address"}
+                                    {saving ? "Saving..." : editingId ? "Save Changes" : "Save Address"}
                                 </button>
                                 <button
                                     type="button"

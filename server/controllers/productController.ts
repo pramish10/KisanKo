@@ -82,6 +82,11 @@ export const changeStock = async (req: Request, res: Response): Promise<void> =>
             updateData.inStock = Boolean(inStock);
             if (inStock === false) {
                 updateData.stock = 0;
+            } else {
+                const existing = await Product.findById(id);
+                if (existing && existing.stock <= 0) {
+                    updateData.stock = 1;
+                }
             }
         }
 

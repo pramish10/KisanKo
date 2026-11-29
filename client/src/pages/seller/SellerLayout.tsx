@@ -1,8 +1,11 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { PlusIcon, PackageSearchIcon, ShoppingBagIcon, LogOutIcon, BarChart3Icon, StoreIcon, Truck } from "lucide-react";
+import toast from "react-hot-toast";
 import Navbar from "../../components/Navbar";
+import { useAppContext } from "../../context/AppContext";
 
 export default function SellerLayout() {
+    const { axios, navigate, setIsSeller } = useAppContext();
 
     const sellerLinkData = [
         { to: "/seller", label: "Dashboard", icon: BarChart3Icon },
@@ -10,8 +13,23 @@ export default function SellerLayout() {
         { to: "/seller/products", label: "Products", icon: PackageSearchIcon },
         { to: "/seller/orders", label: "Orders", icon: ShoppingBagIcon },
         { to: "/seller/delivery-partners", label: "Delivery Partners", icon: Truck },
-        { to: "/", label: "Exit", icon: LogOutIcon },
     ];
+
+    const logout = async () => {
+        try {
+            const { data } = await axios.get("/api/seller/logout");
+            if (data.success) {
+                toast.success(data.message);
+                setIsSeller(false);
+                navigate("/");
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
+    };
 
     return (
         <div className="h-screen overflow-hidden">
@@ -32,14 +50,24 @@ export default function SellerLayout() {
                                 key={link.to}
                                 to={link.to}
                                 end={true}
-                                className={({ isActive }) => `flex items-center gap-3 p-2.5 rounded-md text-sm transition-colors ${isActive
-                                    ? "bg-app-green text-white"
-                                    : "text-app-text-light hover:bg-orange-50 hover:text-zinc-900"
-                                    }`}
+                                className={({ isActive }) =>
+                                    `flex items-center gap-3 p-2.5 rounded-md text-sm transition-colors ${
+                                        isActive
+                                            ? "bg-app-green text-white"
+                                            : "text-app-text-light hover:bg-orange-50 hover:text-zinc-900"
+                                    }`
+                                }
                             >
                                 <link.icon className="size-4" /> {link.label}
                             </NavLink>
                         ))}
+                        <button
+                            type="button"
+                            onClick={logout}
+                            className="flex items-center gap-3 p-2.5 rounded-md text-sm text-app-text-light hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer text-left"
+                        >
+                            <LogOutIcon className="size-4" /> Logout
+                        </button>
                     </nav>
                 </aside>
                 <main className="flex-1 overflow-y-auto no-scrollbar pb-20">

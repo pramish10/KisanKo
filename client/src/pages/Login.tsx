@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { BikeIcon, MailIcon, LockIcon, UserIcon, PhoneIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppContext } from "../context/AppContext";
@@ -7,30 +7,39 @@ import { heroSectionData } from "../assets/assets";
 
 const Login = () => {
     const { loginUser, registerUser } = useAppContext();
-    const navigate = useNavigate();
 
     const [mode, setMode] = useState<"login" | "register">("login");
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [phone, setPhone] = useState("");
     const [password, setPassword] = useState("");
+    const [submitting, setSubmitting] = useState(false);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!email.trim() || !password.trim()) {
             toast.error("Please fill in your email and password");
             return;
         }
-        if (mode === "register") {
-            if (!name.trim()) {
-                toast.error("Please enter your full name");
-                return;
+        setSubmitting(true);
+        try {
+            if (mode === "register") {
+                if (!name.trim()) {
+                    toast.error("Please enter your full name");
+                    return;
+                }
+                await registerUser(
+                    name.trim(),
+                    email.trim(),
+                    phone.trim() || "+977 980-0000000",
+                    password
+                );
+            } else {
+                await loginUser(email.trim(), password);
             }
-            registerUser(name.trim(), email.trim(), phone.trim() || "+1 (111) 123-4567", password);
-        } else {
-            loginUser(email.trim(), password);
+        } finally {
+            setSubmitting(false);
         }
-        navigate("/");
     };
 
     return (
@@ -167,9 +176,14 @@ const Login = () => {
 
                         <button
                             type="submit"
-                            className="w-full py-3 rounded-lg bg-app-green hover:bg-app-green-light text-white font-semibold text-sm transition-colors mt-2"
+                            disabled={submitting}
+                            className="w-full py-3 rounded-lg bg-app-green hover:bg-app-green-light text-white font-semibold text-sm transition-colors mt-2 disabled:opacity-60 cursor-pointer"
                         >
-                            {mode === "login" ? "Sign In" : "Create Account"}
+                            {submitting
+                                ? "Please wait..."
+                                : mode === "login"
+                                  ? "Sign In"
+                                  : "Create Account"}
                         </button>
                     </form>
                 </div>

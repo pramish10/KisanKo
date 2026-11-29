@@ -1,37 +1,39 @@
-import { useState, useEffect, type FormEvent } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useParams, Link } from "react-router-dom";
 import { ArrowLeftIcon } from "lucide-react";
 import toast from "react-hot-toast";
-import { categoriesData, dummyProducts } from "../../assets/assets";
+import { categoriesData } from "../../assets/assets";
 import Loading from "../../components/Loading";
 import { useAppContext } from "../../context/AppContext";
 
+const INITIAL_FORM_DATA = {
+    name: "",
+    description: "",
+    price: "",
+    originalPrice: "",
+    image: "",
+    category: "",
+    unit: "",
+    stock: "",
+    isOrganic: false,
+};
+
 export default function SellerProductForm() {
     const { id } = useParams();
-    const navigate = useNavigate();
-    const { currency } = useAppContext();
+    const { currency, axios, products, fetchProducts } = useAppContext();
     const isEdit = Boolean(id);
 
     const [loading, setLoading] = useState(isEdit);
     const [saving, setSaving] = useState(false);
     const [imageFile, setImageFile] = useState<File | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-    const [formData, setFormData] = useState({
-        name: "",
-        description: "",
-        price: "",
-        originalPrice: "",
-        image: "",
-        category: "",
-        unit: "",
-        stock: "",
-        isOrganic: false,
-    });
+    const [formData, setFormData] = useState(INITIAL_FORM_DATA);
 
     useEffect(() => {
         const fetchData = async () => {
             if (isEdit) {
-                const found = dummyProducts.find((p) => p._id === id);
+                const found = products.find((p) => p._id === id);
                 if (found) {
                     setFormData({
                         name: found.name,
@@ -49,16 +51,56 @@ export default function SellerProductForm() {
             setLoading(false);
         };
         fetchData();
-    }, [id, isEdit]);
+    }, [id, isEdit, products]);
 
     const handleSubmit = async (e: FormEvent) => {
-        e.preventDefault();
-        setSaving(true);
-        setTimeout(() => {
+        try {
+            e.preventDefault();
+
+            if (!imageFile && !formData.image) {
+                toast.error("Please select a product image");
+                return;
+            }
+
+            setSaving(true);
+
+            const productData = {
+                name: formData.name,
+                description: formData.description,
+                category: formData.category,
+                price: Number(formData.price),
+                originalPrice: formData.originalPrice ? Number(formData.originalPrice) : 0,
+                unit: formData.unit,
+                stock: Number(formData.stock),
+                isOrganic: formData.isOrganic,
+                image: formData.image,
+            };
+
+            const payload = new FormData();
+            payload.append("productData", JSON.stringify(productData));
+            if (imageFile) {
+                payload.append("images", imageFile);
+            }
+
+            const { data } = await axios.post("/api/product/add", payload);
+
+            if (data.success) {
+                toast.success(data.message);
+                await fetchProducts();
+                setFormData(INITIAL_FORM_DATA);
+                setImageFile(null);
+                if (fileInputRef.current) {
+                    fileInputRef.current.value = "";
+                }
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        } finally {
             setSaving(false);
-            toast.success(isEdit ? "Product updated!" : "Product created!");
-            navigate("/seller/products");
-        }, 500);
+        }
     };
 
     return (
@@ -110,7 +152,7 @@ export default function SellerProductForm() {
                                             <img src={imageFile ? URL.createObjectURL(imageFile) : formData.image} alt="Preview" className="w-full h-full object-cover" />
                                         </div>
                                     )}
-                                    <input type="file" accept="image/*" onChange={e => setImageFile(e.target.files?.[0] || null)} className="w-full px-4 py-2.5 rounded-lg border border-zinc-200 focus:border-app-green outline-none transition-all file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-app-orange file:text-white hover:file:bg-orange-600 cursor-pointer" />
+                                    <input ref={fileInputRef} type="file" accept="image/*" onChange={e => setImageFile(e.target.files?.[0] || null)} className="w-full px-4 py-2.5 rounded-lg border border-zinc-200 focus:border-app-green outline-none transition-all file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-app-orange file:text-white hover:file:bg-orange-600 cursor-pointer" />
                                 </div>
                             </div>
                             <div className="md:col-span-2">
@@ -124,7 +166,7 @@ export default function SellerProductForm() {
                         </div>
 
                         <div className="pt-6 border-t border-app-border flex justify-end">
-                            <button disabled={saving} type="submit" className="px-6 py-2.5 bg-app-orange text-white font-medium rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-50">
+                            <button disabled={saving} type="submit" className="px-6 py-2.5 bg-app-orange text-white font-medium rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-50 cursor-pointer">
                                 {saving ? "Saving..." : "Save Product"}
                             </button>
                         </div>

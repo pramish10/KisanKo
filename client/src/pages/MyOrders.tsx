@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarIcon, ChevronRightIcon, PackageIcon } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
@@ -9,8 +9,14 @@ type OrderTab = "All Orders" | "Placed" | "Out for Delivery" | "Delivered";
 const TABS: OrderTab[] = ["All Orders", "Placed", "Out for Delivery", "Delivered"];
 
 const MyOrders = () => {
-    const { currency, orders } = useAppContext();
+    const { currency, user, orders, fetchUserOrders } = useAppContext();
     const [activeTab, setActiveTab] = useState<OrderTab>("All Orders");
+
+    useEffect(() => {
+        if (user) {
+            fetchUserOrders();
+        }
+    }, [user, fetchUserOrders]);
 
     const filteredOrders = useMemo(() => {
         if (activeTab === "All Orders") return orders;

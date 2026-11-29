@@ -2,13 +2,14 @@ export interface User {
     _id: string;
     name: string;
     email: string;
-    phone: string;
-    avatar: string;
-    addresses: Address[];
+    phone?: string;
+    avatar?: string;
+    addresses?: Address[];
+    cartItems?: Record<string, number>;
     isAdmin?: boolean;
     isSeller?: boolean;
-    createdAt: string;
-    updatedAt: string;
+    createdAt?: string;
+    updatedAt?: string;
 }
 
 export interface Address {
@@ -39,6 +40,7 @@ export interface Product {
     category: string;
     unit: string;
     stock: number;
+    inStock?: boolean;
     isOrganic: boolean;
     rating: number;
     reviewCount: number;
@@ -77,9 +79,11 @@ export interface Order {
     items: OrderItem[];
     shippingAddress: Omit<Address, "_id" | "isDefault">;
     paymentMethod: string;
+    paymentType?: string;
     subtotal: number;
     deliveryFee: number;
     tax: number;
+    amount?: number;
     total: number;
     status: string;
     statusHistory: { status: string; timestamp: string; note: string }[];

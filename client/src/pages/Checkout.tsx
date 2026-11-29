@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
     BanknoteIcon,
@@ -16,6 +16,8 @@ import { useAppContext } from "../context/AppContext";
 const Checkout = () => {
     const {
         currency,
+        user,
+        axios,
         cart,
         cartCount,
         cartSubtotal,
@@ -23,7 +25,9 @@ const Checkout = () => {
         tax,
         cartTotal,
         addresses,
-        placeOrder,
+        fetchAddresses,
+        setCartItems,
+        fetchUserOrders,
     } = useAppContext();
 
     const navigate = useNavigate();
@@ -33,22 +37,71 @@ const Checkout = () => {
         defaultAddress?._id || ""
     );
     const [paymentMethod, setPaymentMethod] = useState<"cash" | "online">("cash");
+    const [placingOrder, setPlacingOrder] = useState(false);
+
+    useEffect(() => {
+        if (user) {
+            fetchAddresses();
+        }
+    }, [user, fetchAddresses]);
 
     const activeAddress =
         addresses.find((a) => a._id === selectedAddressId) || defaultAddress || null;
 
-    const handlePlaceOrder = () => {
-        if (cart.length === 0) {
-            toast.error("Your cart is empty");
-            return;
+    const handlePlaceOrder = async () => {
+        try {
+            if (!user) {
+                toast.error("Please sign in to place an order");
+                navigate("/login");
+                return;
+            }
+            if (cart.length === 0) {
+                toast.error("Your cart is empty");
+                return;
+            }
+            if (!activeAddress) {
+                toast.error("Please select an address");
+                navigate("/addresses");
+                return;
+            }
+
+            setPlacingOrder(true);
+
+            const orderPayload = {
+                userId: user._id,
+                items: cart.map(({ product, quantity }) => ({
+                    product: product._id,
+                    quantity,
+                })),
+                address: activeAddress._id,
+            };
+
+            // Place Order with COD
+            if (paymentMethod === "cash") {
+                const { data } = await axios.post("/api/order/cod", orderPayload);
+                if (data.success) {
+                    toast.success(data.message);
+                    setCartItems({});
+                    await fetchUserOrders();
+                    navigate("/orders");
+                } else {
+                    toast.error(data.message);
+                }
+            } else {
+                // Place Order with Stripe
+                const { data } = await axios.post("/api/order/stripe", orderPayload);
+                if (data.success && data.url) {
+                    window.location.replace(data.url);
+                } else {
+                    toast.error(data.message);
+                }
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        } finally {
+            setPlacingOrder(false);
         }
-        if (!activeAddress) {
-            toast.error("Please add a delivery address first");
-            navigate("/addresses");
-            return;
-        }
-        const order = placeOrder(activeAddress, paymentMethod);
-        navigate(`/orders/${order._id}`);
     };
 
     if (cart.length === 0) {
@@ -294,10 +347,15 @@ const Checkout = () => {
 
                     <button
                         type="button"
+                        disabled={placingOrder}
                         onClick={handlePlaceOrder}
-                        className="w-full py-3 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-semibold transition-colors"
+                        className="w-full py-3 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                     >
-                        {paymentMethod === "cash" ? "Place Order" : "Pay & Place Order"}
+                        {placingOrder
+                            ? "Processing..."
+                            : paymentMethod === "cash"
+                              ? "Place Order"
+                              : "Proceed to Checkout"}
                     </button>
 
                     <p className="flex items-center justify-center gap-1.5 text-[11px] text-app-text-light">

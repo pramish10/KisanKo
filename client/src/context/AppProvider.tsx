@@ -1,115 +1,288 @@
-import { useState, useMemo, type ReactNode } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import toast from "react-hot-toast";
-import {
-    categoriesData,
-    dummyAddressData,
-    dummyCartData,
-    dummyDashboardOrdersData,
-    dummyDeliveryPartnerData,
-    dummyProducts,
-} from "../assets/assets";
+import { categoriesData } from "../assets/assets";
 import type { Address, CartItem, Category, Order, Product, User } from "../types";
-import { AppContext, type AddressInput, type AppContextType } from "./AppContext";
+import {
+    AppContext,
+    normalizeBackendOrder,
+    type AddressInput,
+    type AppContextType,
+} from "./AppContext";
 
-const DEFAULT_DEMO_USER: User = {
-    _id: "69bb6caf448f2d818db59122",
-    name: "Pramish",
-    email: "user@kisanko.com",
-    phone: "+977 980-0000000",
-    avatar: "",
-    addresses: dummyAddressData,
-    isAdmin: false,
-    createdAt: "2026-03-19T13:38:00.872Z",
-    updatedAt: "2026-04-06T08:47:28.984Z",
-};
-
-const INITIAL_ORDERS: Order[] = dummyDashboardOrdersData.map((order) => ({
-    ...order,
-    deliveryPartner: order.deliveryPartner
-        ? {
-              ...order.deliveryPartner,
-              avatar: "",
-              vehicleType: "bike" as const,
-              isActive: true,
-              createdAt: order.createdAt,
-          }
-        : null,
-}));
+axios.defaults.withCredentials = true;
+axios.defaults.baseURL = import.meta.env.VITE_BACKEND_URL;
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
     const currency = "NPR ";
-    const [user, setUser] = useState<User | null>(DEFAULT_DEMO_USER);
-    const [products] = useState<Product[]>(dummyProducts);
+    const navigate = useNavigate();
+    const [isSeller, setIsSeller] = useState<boolean>(false);
+    const [user, setUser] = useState<User | null>(null);
+    const [products, setProducts] = useState<Product[]>([]);
     const [categories] = useState<Category[]>(categoriesData);
-    const [cart, setCart] = useState<CartItem[]>(dummyCartData);
+    const [cartItems, setCartItems] = useState<Record<string, number>>({});
     const [cartOpen, setCartOpen] = useState(false);
-    const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
-    const [addresses, setAddresses] = useState<Address[]>(dummyAddressData);
+    const [orders, setOrders] = useState<Order[]>([]);
+    const [addresses, setAddresses] = useState<Address[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
+    const skipCartSyncRef = useRef(true);
 
-    const loginUser = (email: string, _password: string) => {
-        const displayName = email.split("@")[0] || "Customer";
-        setUser({
-            ...DEFAULT_DEMO_USER,
-            name: displayName.charAt(0).toUpperCase() + displayName.slice(1),
-            email,
-        });
-        toast.success("Welcome back!");
-        return true;
+    // Fetch All Products
+    const fetchProducts = useCallback(async () => {
+        try {
+            const { data } = await axios.get("/api/product/list");
+            if (data.success) {
+                setProducts(data.products);
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
+    }, []);
+
+    // Fetch User Auth Status, User Data and Cart Items
+    const fetchUser = useCallback(async () => {
+        try {
+            const { data } = await axios.get("/api/user/is-auth");
+            if (data.success) {
+                setUser(data.user);
+                skipCartSyncRef.current = true;
+                setCartItems(data.user.cartItems || {});
+            } else {
+                setUser(null);
+            }
+        } catch {
+            setUser(null);
+        }
+    }, []);
+
+    // Fetch User Addresses
+    const fetchAddresses = useCallback(async () => {
+        try {
+            const { data } = await axios.get("/api/address/get");
+            if (data.success) {
+                setAddresses(data.addresses || []);
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
+    }, []);
+
+    // Fetch User Orders
+    const fetchUserOrders = useCallback(async () => {
+        try {
+            const { data } = await axios.get("/api/order/user");
+            if (data.success) {
+                setOrders((data.orders || []).map(normalizeBackendOrder));
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    }, []);
+
+    // Initial load: seller auth, user auth, products
+    useEffect(() => {
+        const init = async () => {
+            try {
+                const { data } = await axios.get("/api/seller/is-auth");
+                setIsSeller(Boolean(data.success));
+            } catch {
+                setIsSeller(false);
+            }
+
+            try {
+                const { data } = await axios.get("/api/user/is-auth");
+                if (data.success) {
+                    setUser(data.user);
+                    skipCartSyncRef.current = true;
+                    setCartItems(data.user.cartItems || {});
+                } else {
+                    setUser(null);
+                }
+            } catch {
+                setUser(null);
+            }
+
+            try {
+                const { data } = await axios.get("/api/product/list");
+                if (data.success) {
+                    setProducts(data.products);
+                } else {
+                    toast.error(data.message);
+                }
+            } catch (error) {
+                const message = error instanceof Error ? error.message : "Something went wrong";
+                toast.error(message);
+            }
+        };
+
+        init();
+    }, []);
+
+    // Load user addresses & orders whenever user logs in
+    useEffect(() => {
+        if (!user) return;
+        const loadUserData = async () => {
+            try {
+                const { data } = await axios.get("/api/address/get");
+                if (data.success) {
+                    setAddresses(data.addresses || []);
+                }
+            } catch (error) {
+                console.error(error);
+            }
+            try {
+                const { data } = await axios.get("/api/order/user");
+                if (data.success) {
+                    setOrders((data.orders || []).map(normalizeBackendOrder));
+                }
+            } catch (error) {
+                console.error(error);
+            }
+        };
+        loadUserData();
+    }, [user]);
+
+    // Update Database Cart Items
+    useEffect(() => {
+        if (!user) return;
+        if (skipCartSyncRef.current) {
+            skipCartSyncRef.current = false;
+            return;
+        }
+
+        const updateCart = async () => {
+            try {
+                const { data } = await axios.post("/api/cart/update", { cartItems });
+                if (!data.success) {
+                    toast.error(data.message);
+                }
+            } catch (error) {
+                const message = error instanceof Error ? error.message : "Something went wrong";
+                toast.error(message);
+            }
+        };
+
+        updateCart();
+    }, [cartItems, user]);
+
+    const loginUser = async (email: string, password: string): Promise<boolean> => {
+        try {
+            const { data } = await axios.post("/api/user/login", { email, password });
+            if (data.success) {
+                await fetchUser();
+                toast.success("Welcome back!");
+                navigate("/");
+                return true;
+            }
+            toast.error(data.message);
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
     };
 
-    const registerUser = (name: string, email: string, phone: string, _password: string) => {
-        setUser({
-            ...DEFAULT_DEMO_USER,
-            name,
-            email,
-            phone,
-        });
-        toast.success("Account created successfully!");
-        return true;
+    const registerUser = async (
+        name: string,
+        email: string,
+        _phone: string,
+        password: string
+    ): Promise<boolean> => {
+        try {
+            const { data } = await axios.post("/api/user/register", { name, email, password });
+            if (data.success) {
+                await fetchUser();
+                toast.success("Account created successfully!");
+                navigate("/");
+                return true;
+            }
+            toast.error(data.message);
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
     };
 
-    const logoutUser = () => {
-        setUser(null);
-        toast.success("Signed out successfully");
+    const logoutUser = async (): Promise<void> => {
+        try {
+            const { data } = await axios.get("/api/user/logout");
+            if (data.success) {
+                toast.success(data.message);
+                skipCartSyncRef.current = true;
+                setUser(null);
+                setCartItems({});
+                setAddresses([]);
+                setOrders([]);
+                navigate("/");
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
     };
+
+    const cart = useMemo<CartItem[]>(() => {
+        const items: CartItem[] = [];
+        for (const [productId, quantity] of Object.entries(cartItems)) {
+            if (quantity > 0) {
+                const product = products.find((p) => p._id === productId);
+                if (product) {
+                    items.push({ product, quantity });
+                }
+            }
+        }
+        return items;
+    }, [cartItems, products]);
 
     const addToCart = (product: Product, quantity = 1) => {
-        setCart((prev) => {
-            const existing = prev.find((item) => item.product._id === product._id);
-            if (existing) {
-                return prev.map((item) =>
-                    item.product._id === product._id
-                        ? { ...item, quantity: Math.min(product.stock, item.quantity + quantity) }
-                        : item
-                );
-            }
-            return [...prev, { product, quantity: Math.min(product.stock, quantity) }];
+        const maxStock = product.stock > 0 ? product.stock : 99;
+        setCartItems((prev) => {
+            const current = prev[product._id] || 0;
+            return {
+                ...prev,
+                [product._id]: Math.min(maxStock, current + quantity),
+            };
         });
         toast.success(`${product.name} added to cart`);
     };
 
     const updateCartQuantity = (productId: string, quantity: number) => {
-        if (quantity <= 0) {
-            setCart((prev) => prev.filter((item) => item.product._id !== productId));
-            return;
-        }
-        setCart((prev) =>
-            prev.map((item) =>
-                item.product._id === productId
-                    ? { ...item, quantity: Math.min(item.product.stock, quantity) }
-                    : item
-            )
-        );
+        setCartItems((prev) => {
+            const next = { ...prev };
+            if (quantity <= 0) {
+                delete next[productId];
+                return next;
+            }
+            const product = products.find((p) => p._id === productId);
+            const maxStock = product && product.stock > 0 ? product.stock : quantity;
+            next[productId] = Math.min(maxStock, quantity);
+            return next;
+        });
     };
 
     const removeFromCart = (productId: string) => {
-        setCart((prev) => prev.filter((item) => item.product._id !== productId));
+        setCartItems((prev) => {
+            const next = { ...prev };
+            delete next[productId];
+            return next;
+        });
         toast.success("Item removed from cart");
     };
 
     const clearCart = () => {
-        setCart([]);
+        setCartItems({});
     };
 
     const cartCount = useMemo(
@@ -134,20 +307,21 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         [cartSubtotal, deliveryFee, tax]
     );
 
-    const addAddress = (input: AddressInput): Address => {
-        const newAddress: Address = {
-            ...input,
-            _id: `addr_${Date.now().toString(16)}`,
-            isDefault: addresses.length === 0 ? true : input.isDefault,
-        };
-        setAddresses((prev) => {
-            const updated = newAddress.isDefault
-                ? prev.map((a) => ({ ...a, isDefault: false }))
-                : prev;
-            return [newAddress, ...updated];
-        });
-        toast.success("Address saved successfully");
-        return newAddress;
+    const addAddress = async (input: AddressInput): Promise<boolean> => {
+        try {
+            const { data } = await axios.post("/api/address/add", { address: input });
+            if (data.success) {
+                toast.success(data.message);
+                await fetchAddresses();
+                return true;
+            }
+            toast.error(data.message);
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
     };
 
     const updateAddress = (id: string, input: AddressInput) => {
@@ -183,79 +357,24 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         toast.success("Default delivery address updated");
     };
 
-    const placeOrder = (address: Address, paymentMethod: "cash" | "online"): Order => {
-        const now = new Date().toISOString();
-        const otp = String(Math.floor(100000 + Math.random() * 900000));
-        const assignedPartner = dummyDeliveryPartnerData[0];
-
-        const newOrder: Order = {
-            _id: `69d${Date.now().toString(16).slice(-13)}`,
-            user: user
-                ? { _id: user._id, name: user.name, email: user.email, phone: user.phone }
-                : DEFAULT_DEMO_USER._id,
-            items: cart.map(({ product, quantity }) => ({
-                product: product._id,
-                name: product.name,
-                image: product.image,
-                price: product.price,
-                quantity,
-                unit: product.unit,
-            })),
-            shippingAddress: {
-                label: address.label,
-                address: address.address,
-                city: address.city,
-                state: address.state,
-                zip: address.zip,
-                lat: address.lat,
-                lng: address.lng,
-            },
-            paymentMethod,
-            subtotal: cartSubtotal,
-            deliveryFee,
-            tax,
-            total: cartTotal,
-            status: "Placed",
-            statusHistory: [
-                {
-                    status: "Placed",
-                    timestamp: now,
-                    note: "Order placed successfully",
-                },
-            ],
-            deliveryPartner: assignedPartner
-                ? {
-                      _id: assignedPartner._id,
-                      name: assignedPartner.name,
-                      email: assignedPartner.email,
-                      phone: assignedPartner.phone,
-                      avatar: assignedPartner.avatar,
-                      vehicleType: "bike",
-                      isActive: assignedPartner.isActive,
-                      createdAt: assignedPartner.createdAt,
-                  }
-                : null,
-            deliveryOtp: otp,
-            isPaid: paymentMethod === "online",
-            createdAt: now,
-        };
-
-        setOrders((prev) => [newOrder, ...prev]);
-        setCart([]);
-        toast.success("Order placed successfully!");
-        return newOrder;
-    };
-
     const value: AppContextType = {
         currency,
+        navigate,
+        axios,
+        isSeller,
+        setIsSeller,
         user,
         setUser,
+        fetchUser,
         loginUser,
         registerUser,
         logoutUser,
         products,
+        fetchProducts,
         categories,
         cart,
+        cartItems,
+        setCartItems,
         cartOpen,
         setCartOpen,
         addToCart,
@@ -268,8 +387,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         tax,
         cartTotal,
         orders,
-        placeOrder,
+        fetchUserOrders,
         addresses,
+        fetchAddresses,
         addAddress,
         updateAddress,
         deleteAddress,
