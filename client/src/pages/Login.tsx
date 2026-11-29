@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BikeIcon, MailIcon, LockIcon, UserIcon, PhoneIcon } from "lucide-react";
+import { BikeIcon, MailIcon, LockIcon, UserIcon, PhoneIcon, XIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppContext } from "../context/AppContext";
 import { heroSectionData } from "../assets/assets";
@@ -64,7 +64,15 @@ const Login = () => {
             </div>
 
             {/* Right Form Panel */}
-            <div className="flex items-center justify-center px-6 sm:px-12 py-12 bg-app-cream">
+            <div className="relative flex items-center justify-center px-6 sm:px-12 py-12 bg-app-cream">
+                <Link
+                    to="/"
+                    aria-label="Back to home"
+                    title="Back to home"
+                    className="absolute top-6 right-6 p-2 rounded-full bg-white border border-app-border text-app-text-light hover:text-app-green hover:border-app-green/30 shadow-xs transition-colors"
+                >
+                    <XIcon className="size-5" />
+                </Link>
                 <div className="w-full max-w-md">
                     {/* Centered Brand Logo & Title */}
                     <div className="text-center">
