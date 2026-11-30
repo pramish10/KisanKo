@@ -5,11 +5,10 @@ import OtpModal from "../../components/Delivery/OtpModal";
 import CancelModal from "../../components/Delivery/CancelModal";
 import DeliveryOrderCard from "../../components/Delivery/DeliveryOrderCard";
 import type { Order } from "../../types";
-import { dummyDashboardOrdersData } from "../../assets/assets";
 
 export default function DeliveryDashboard() {
 
-    const [orders, setOrders] = useState<Order[]>(() => dummyDashboardOrdersData as unknown as Order[]);
+    const [orders, setOrders] = useState<Order[]>([]);
     const [tab, setTab] = useState<"active" | "completed">("active");
     const [tracking, setTracking] = useState(false);
 
@@ -51,6 +50,12 @@ export default function DeliveryDashboard() {
         }, 500);
     };
 
+    const filteredOrders = orders.filter((order) =>
+        tab === "active"
+            ? order.status !== "Delivered" && order.status !== "Cancelled"
+            : order.status === "Delivered" || order.status === "Cancelled"
+    );
+
     return (
         <div className="space-y-6">
             {/* Tabs + Tracking toggle */}
@@ -69,7 +74,7 @@ export default function DeliveryDashboard() {
             </div>
 
             {/* Orders */}
-            {orders.length === 0 ? (
+            {filteredOrders.length === 0 ? (
                 <div className="text-center py-16 bg-white rounded-2xl border border-app-border">
                     <PackageIcon className="size-12 text-app-border mx-auto mb-3" />
                     <p className="text-lg font-semibold text-zinc-900 mb-1">No {tab} deliveries</p>
@@ -77,7 +82,7 @@ export default function DeliveryDashboard() {
                 </div>
             ) : (
                 <div className="space-y-4">
-                    {orders.map((order) => <DeliveryOrderCard key={order._id} order={order} tab={tab} handleUpdateStatus={handleUpdateStatus} setOtpModal={setOtpModal} setCancelModal={setCancelModal} />)}
+                    {filteredOrders.map((order) => <DeliveryOrderCard key={order._id} order={order} tab={tab} handleUpdateStatus={handleUpdateStatus} setOtpModal={setOtpModal} setCancelModal={setCancelModal} />)}
                 </div>
             )}
 

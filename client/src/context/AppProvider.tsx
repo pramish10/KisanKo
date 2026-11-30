@@ -240,6 +240,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 skipCartSyncRef.current = true;
                 setUser(null);
                 setCartItems({});
+                setCartOpen(false);
                 setAddresses([]);
                 setOrders([]);
                 navigate("/");
@@ -266,6 +267,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }, [cartItems, products]);
 
     const addToCart = (product: Product, quantity = 1) => {
+        if (!user) return;
         const maxStock = product.stock > 0 ? product.stock : 99;
         setCartItems((prev) => {
             const current = prev[product._id] || 0;

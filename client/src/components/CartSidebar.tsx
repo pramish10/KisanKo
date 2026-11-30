@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
     ShoppingCartIcon,
     XIcon,
@@ -15,6 +15,7 @@ const FREE_DELIVERY_THRESHOLD = 500;
 const CartSidebar = () => {
     const {
         currency,
+        user,
         cart,
         cartOpen,
         setCartOpen,
@@ -29,8 +30,13 @@ const CartSidebar = () => {
     } = useAppContext();
 
     const navigate = useNavigate();
+    const { pathname } = useLocation();
+    const isPanelRoute =
+        pathname.startsWith("/admin") ||
+        pathname.startsWith("/seller") ||
+        pathname.startsWith("/delivery");
 
-    if (!cartOpen) return null;
+    if (!cartOpen || !user || isPanelRoute) return null;
 
     const amountRemaining = Math.max(0, FREE_DELIVERY_THRESHOLD - cartSubtotal);
 

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { PackageIcon, UsersIcon, ShoppingBagIcon, AlertTriangleIcon } from "lucide-react";
+import { PackageIcon, ShoppingBagIcon, AlertTriangleIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
 import { statusColors } from "../../assets/assets";
@@ -9,7 +9,6 @@ import type { Order } from "../../types";
 
 interface Stats {
     totalOrders: number;
-    totalUsers: number;
     totalProducts: number;
     outOfStock: number;
     recentOrders: Order[];
@@ -47,7 +46,6 @@ export default function SellerDashboard() {
 
     const cards = [
         { label: "Total Orders", value: stats?.totalOrders ?? 0, icon: ShoppingBagIcon },
-        { label: "Total Users", value: stats?.totalUsers ?? 0, icon: UsersIcon },
         { label: "Total Products", value: stats?.totalProducts ?? 0, icon: PackageIcon },
         { label: "Out of Stock", value: stats?.outOfStock ?? 0, icon: AlertTriangleIcon },
     ];
@@ -57,7 +55,7 @@ export default function SellerDashboard() {
     return (
         <div className="space-y-6">
             {/* Stat Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {cards.map((card) => (
                     <div key={card.label} className="bg-white rounded-2xl p-5 border border-app-border flex justify-between gap-3">
                         <div>

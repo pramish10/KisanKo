@@ -3,7 +3,6 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
-import User from "../models/User.js";
 import Seller from "../models/Seller.js";
 
 const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
@@ -107,9 +106,8 @@ export const sellerDashboard = async (_req: Request, res: Response): Promise<voi
     try {
         const validOrderFilter = { $or: [{ paymentType: 'COD' }, { isPaid: true }] };
 
-        const [totalOrders, totalUsers, totalProducts, outOfStock, recentOrders] = await Promise.all([
+        const [totalOrders, totalProducts, outOfStock, recentOrders] = await Promise.all([
             Order.countDocuments(validOrderFilter),
-            User.countDocuments(),
             Product.countDocuments(),
             Product.countDocuments({ $or: [{ inStock: false }, { stock: { $lte: 0 } }] }),
             Order.find(validOrderFilter)
@@ -123,7 +121,6 @@ export const sellerDashboard = async (_req: Request, res: Response): Promise<voi
             success: true,
             stats: {
                 totalOrders,
-                totalUsers,
                 totalProducts,
                 outOfStock,
                 recentOrders,

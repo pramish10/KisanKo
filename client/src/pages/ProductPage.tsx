@@ -17,7 +17,7 @@ import DummyReviewsSection from "../assets/DummyReviewsSection";
 const ProductPage = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { currency, products, categories, addToCart } = useAppContext();
+    const { user, currency, products, categories, addToCart } = useAppContext();
 
     const product = useMemo(() => products.find((p) => p._id === id), [products, id]);
     const [quantity, setQuantity] = useState(1);
@@ -164,39 +164,41 @@ const ProductPage = () => {
                     </p>
 
                     {/* Quantity Stepper + Add to Cart */}
-                    <div className="flex items-center gap-3 mt-6">
-                        <div className="flex items-center border border-app-border rounded-lg overflow-hidden bg-white">
+                    {user && (
+                        <div className="flex items-center gap-3 mt-6">
+                            <div className="flex items-center border border-app-border rounded-lg overflow-hidden bg-white">
+                                <button
+                                    type="button"
+                                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                                    aria-label="Decrease quantity"
+                                    className="px-3 py-2.5 hover:bg-app-cream text-app-green transition-colors"
+                                >
+                                    <MinusIcon className="size-4" />
+                                </button>
+                                <span className="min-w-10 text-center text-sm font-semibold text-app-text">
+                                    {quantity}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
+                                    aria-label="Increase quantity"
+                                    className="px-3 py-2.5 hover:bg-app-cream text-app-green transition-colors"
+                                >
+                                    <PlusIcon className="size-4" />
+                                </button>
+                            </div>
+
                             <button
                                 type="button"
-                                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                                aria-label="Decrease quantity"
-                                className="px-3 py-2.5 hover:bg-app-cream text-app-green transition-colors"
+                                onClick={() => addToCart(product, quantity)}
+                                disabled={product.stock === 0}
+                                className="flex-1 py-3 px-6 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-semibold flex-center gap-2 transition-colors disabled:opacity-50"
                             >
-                                <MinusIcon className="size-4" />
-                            </button>
-                            <span className="min-w-10 text-center text-sm font-semibold text-app-text">
-                                {quantity}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
-                                aria-label="Increase quantity"
-                                className="px-3 py-2.5 hover:bg-app-cream text-app-green transition-colors"
-                            >
-                                <PlusIcon className="size-4" />
+                                <ShoppingCartIcon className="size-4" />
+                                Add to Cart
                             </button>
                         </div>
-
-                        <button
-                            type="button"
-                            onClick={() => addToCart(product, quantity)}
-                            disabled={product.stock === 0}
-                            className="flex-1 py-3 px-6 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-semibold flex-center gap-2 transition-colors disabled:opacity-50"
-                        >
-                            <ShoppingCartIcon className="size-4" />
-                            Add to Cart
-                        </button>
-                    </div>
+                    )}
                 </div>
             </div>
 

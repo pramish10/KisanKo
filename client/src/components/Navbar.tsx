@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
     BikeIcon,
     SearchIcon,
@@ -31,6 +31,12 @@ const Navbar = () => {
     const [profileMenuOpen, setProfileMenuOpen] = useState(false);
     const profileRef = useRef<HTMLDivElement>(null);
     const navigate = useNavigate();
+    const { pathname } = useLocation();
+    const isPanelRoute =
+        pathname.startsWith("/admin") ||
+        pathname.startsWith("/seller") ||
+        pathname.startsWith("/delivery");
+    const showCart = Boolean(user) && !isPanelRoute;
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
@@ -128,19 +134,21 @@ const Navbar = () => {
                     {/* Right Actions: Cart & User */}
                     <div className="flex items-center gap-4 shrink-0">
                         {/* Cart Icon Button */}
-                        <button
-                            type="button"
-                            onClick={() => setCartOpen(true)}
-                            aria-label="Open cart"
-                            className="relative p-1.5 text-app-text hover:text-app-green transition-colors"
-                        >
-                            <ShoppingCartIcon className="size-5" />
-                            {cartCount > 0 && (
-                                <span className="absolute -top-1 -right-1.5 min-w-4.5 h-4.5 px-1 rounded-sm bg-app-orange text-white text-[10px] font-bold flex-center">
-                                    {cartCount}
-                                </span>
-                            )}
-                        </button>
+                        {showCart && (
+                            <button
+                                type="button"
+                                onClick={() => setCartOpen(true)}
+                                aria-label="Open cart"
+                                className="relative p-1.5 text-app-text hover:text-app-green transition-colors"
+                            >
+                                <ShoppingCartIcon className="size-5" />
+                                {cartCount > 0 && (
+                                    <span className="absolute -top-1 -right-1.5 min-w-4.5 h-4.5 px-1 rounded-sm bg-app-orange text-white text-[10px] font-bold flex-center">
+                                        {cartCount}
+                                    </span>
+                                )}
+                            </button>
+                        )}
 
                         {/* User Profile Avatar / Sign In */}
                         {user ? (

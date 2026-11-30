@@ -16,7 +16,6 @@ import SellerDashboard from "./pages/seller/SellerDashboard";
 import SellerProducts from "./pages/seller/SellerProducts";
 import SellerProductForm from "./pages/seller/SellerProductForm";
 import SellerOrders from "./pages/seller/SellerOrders";
-import SellerDeliveryPartners from "./pages/seller/SellerDeliveryPartners";
 import SellerLogin from "./components/seller/SellerLogin";
 import DeliveryLogin from "./pages/delivery/DeliveryLogin";
 import DeliveryLayout from "./pages/delivery/DeliveryLayout";
@@ -59,7 +58,6 @@ const App = () => {
                     <Route path="products/new" element={<SellerProductForm />} />
                     <Route path="products/:id/edit" element={<SellerProductForm />} />
                     <Route path="orders" element={<SellerOrders />} />
-                    <Route path="delivery-partners" element={<SellerDeliveryPartners />} />
                 </Route>
 
                 {/* Delivery Partner pages */}

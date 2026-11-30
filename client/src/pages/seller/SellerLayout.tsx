@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { PlusIcon, PackageSearchIcon, ShoppingBagIcon, LogOutIcon, BarChart3Icon, StoreIcon, Truck } from "lucide-react";
+import { PlusIcon, PackageSearchIcon, ShoppingBagIcon, LogOutIcon, BarChart3Icon, StoreIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import Navbar from "../../components/Navbar";
 import { useAppContext } from "../../context/AppContext";
@@ -12,7 +12,6 @@ export default function SellerLayout() {
         { to: "/seller/products/new", label: "Add Product", icon: PlusIcon },
         { to: "/seller/products", label: "Products", icon: PackageSearchIcon },
         { to: "/seller/orders", label: "Orders", icon: ShoppingBagIcon },
-        { to: "/seller/delivery-partners", label: "Delivery Partners", icon: Truck },
     ];
 
     const logout = async () => {

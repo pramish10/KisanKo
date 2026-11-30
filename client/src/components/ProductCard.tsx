@@ -8,7 +8,7 @@ interface ProductCardProps {
 }
 
 const ProductCard = ({ product }: ProductCardProps) => {
-    const { currency, cart, addToCart, updateCartQuantity } = useAppContext();
+    const { user, currency, cart, addToCart, updateCartQuantity } = useAppContext();
     const cartItem = cart.find((item) => item.product._id === product._id);
 
     return (
@@ -63,43 +63,44 @@ const ProductCard = ({ product }: ProductCardProps) => {
                         )}
                     </div>
 
-                    {cartItem ? (
-                        <div className="flex items-center gap-1 bg-app-green text-white rounded-lg px-1 py-0.5 shrink-0">
+                    {user &&
+                        (cartItem ? (
+                            <div className="flex items-center gap-1 bg-app-green text-white rounded-lg px-1 py-0.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        updateCartQuantity(product._id, cartItem.quantity - 1)
+                                    }
+                                    aria-label="Decrease quantity"
+                                    className="size-6 rounded hover:bg-white/20 flex-center"
+                                >
+                                    <MinusIcon className="size-3" />
+                                </button>
+                                <span className="text-xs font-semibold min-w-4 text-center">
+                                    {cartItem.quantity}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        updateCartQuantity(product._id, cartItem.quantity + 1)
+                                    }
+                                    aria-label="Increase quantity"
+                                    className="size-6 rounded hover:bg-white/20 flex-center"
+                                >
+                                    <PlusIcon className="size-3" />
+                                </button>
+                            </div>
+                        ) : (
                             <button
                                 type="button"
-                                onClick={() =>
-                                    updateCartQuantity(product._id, cartItem.quantity - 1)
-                                }
-                                aria-label="Decrease quantity"
-                                className="size-6 rounded hover:bg-white/20 flex-center"
+                                onClick={() => addToCart(product, 1)}
+                                disabled={product.stock === 0}
+                                aria-label={`Add ${product.name} to cart`}
+                                className="size-7 rounded-md bg-app-green hover:bg-app-orange text-white flex-center shrink-0 transition-colors disabled:opacity-50"
                             >
-                                <MinusIcon className="size-3" />
+                                <PlusIcon className="size-4" />
                             </button>
-                            <span className="text-xs font-semibold min-w-4 text-center">
-                                {cartItem.quantity}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    updateCartQuantity(product._id, cartItem.quantity + 1)
-                                }
-                                aria-label="Increase quantity"
-                                className="size-6 rounded hover:bg-white/20 flex-center"
-                            >
-                                <PlusIcon className="size-3" />
-                            </button>
-                        </div>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={() => addToCart(product, 1)}
-                            disabled={product.stock === 0}
-                            aria-label={`Add ${product.name} to cart`}
-                            className="size-7 rounded-md bg-app-green hover:bg-app-orange text-white flex-center shrink-0 transition-colors disabled:opacity-50"
-                        >
-                            <PlusIcon className="size-4" />
-                        </button>
-                    )}
+                        ))}
                 </div>
             </div>
         </div>
