@@ -1,10 +1,15 @@
 import { Request, Response } from "express";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import User from "../models/User.js";
+import Seller from "../models/Seller.js";
 
 const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+
+const cleanEnv = (value?: string): string =>
+    (value || '').trim().replace(/^["']|["']$/g, '');
 
 const cookieOptions = {
     httpOnly: true,
@@ -16,15 +21,16 @@ const cookieOptions = {
 export const sellerLogin = async (req: Request, res: Response): Promise<void> => {
     try {
         const { email, password } = req.body;
-        const sellerEmail = process.env.SELLER_EMAIL?.trim();
-        const sellerPassword = process.env.SELLER_PASSWORD;
+        const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        const sellerEmail = cleanEnv(process.env.SELLER_EMAIL);
+        const sellerPassword = cleanEnv(process.env.SELLER_PASSWORD);
 
         if (
             sellerEmail &&
             sellerPassword &&
-            typeof email === 'string' &&
+            normalizedEmail &&
             password === sellerPassword &&
-            email.trim().toLowerCase() === sellerEmail.toLowerCase()
+            normalizedEmail === sellerEmail.toLowerCase()
         ) {
             const token = jwt.sign({ email: sellerEmail }, process.env.JWT_SECRET as string, { expiresIn: '7d' });
 
@@ -34,9 +40,37 @@ export const sellerLogin = async (req: Request, res: Response): Promise<void> =>
             });
 
             res.json({ success: true, message: 'Logged In' });
-        } else {
-            res.json({ success: false, message: 'Invalid Credentials' });
+            return;
         }
+
+        // Also check admin-managed Seller accounts in MongoDB
+        if (normalizedEmail && typeof password === 'string') {
+            const seller = await Seller.findOne({ email: normalizedEmail });
+            if (seller) {
+                if (!seller.isActive) {
+                    res.json({ success: false, message: 'Seller account is deactivated. Contact admin.' });
+                    return;
+                }
+                const isMatch = await bcrypt.compare(password, seller.password);
+                if (isMatch) {
+                    const token = jwt.sign(
+                        { sellerId: seller._id.toString(), email: seller.email },
+                        process.env.JWT_SECRET as string,
+                        { expiresIn: '7d' }
+                    );
+
+                    res.cookie('sellerToken', token, {
+                        ...cookieOptions,
+                        maxAge: 7 * 24 * 60 * 60 * 1000,
+                    });
+
+                    res.json({ success: true, message: 'Logged In' });
+                    return;
+                }
+            }
+        }
+
+        res.json({ success: false, message: 'Invalid Credentials' });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Something went wrong';
         console.log(message);

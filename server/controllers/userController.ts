@@ -64,6 +64,11 @@ export const login = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
+        if (user.isActive === false) {
+            res.json({ success: false, message: 'Your account has been deactivated. Contact admin.' });
+            return;
+        }
+
         const isMatch = await bcrypt.compare(password, user.password);
 
         if (!isMatch) {

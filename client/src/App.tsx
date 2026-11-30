@@ -21,11 +21,17 @@ import SellerLogin from "./components/seller/SellerLogin";
 import DeliveryLogin from "./pages/delivery/DeliveryLogin";
 import DeliveryLayout from "./pages/delivery/DeliveryLayout";
 import DeliveryDashboard from "./pages/delivery/DeliveryDashboard";
+import AdminLogin from "./pages/admin/AdminLogin";
+import AdminLayout from "./pages/admin/AdminLayout";
+import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminUsers from "./pages/admin/AdminUsers";
+import AdminSellers from "./pages/admin/AdminSellers";
+import AdminDeliveryPartners from "./pages/admin/AdminDeliveryPartners";
 import Loading from "./components/Loading";
 import { useAppContext } from "./context/AppContext";
 
 const App = () => {
-    const { isSeller, isDelivery } = useAppContext();
+    const { isSeller, isDelivery, isAdmin } = useAppContext();
 
     return (
         <>
@@ -60,6 +66,15 @@ const App = () => {
                 <Route path="/delivery/login" element={<DeliveryLogin />} />
                 <Route path="/delivery" element={isDelivery ? <DeliveryLayout /> : <DeliveryLogin />}>
                     <Route index element={<DeliveryDashboard />} />
+                </Route>
+
+                {/* Admin pages */}
+                <Route path="/admin/login" element={<AdminLogin />} />
+                <Route path="/admin" element={isAdmin ? <AdminLayout /> : <AdminLogin />}>
+                    <Route index element={<AdminDashboard />} />
+                    <Route path="users" element={<AdminUsers />} />
+                    <Route path="sellers" element={<AdminSellers />} />
+                    <Route path="delivery-partners" element={<AdminDeliveryPartners />} />
                 </Route>
             </Routes>
         </>

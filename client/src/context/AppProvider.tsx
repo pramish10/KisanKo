@@ -22,6 +22,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const navigate = useNavigate();
     const [isSeller, setIsSeller] = useState<boolean>(false);
     const [isDelivery, setIsDelivery] = useState<boolean>(false);
+    const [isAdmin, setIsAdmin] = useState<boolean>(false);
     const [user, setUser] = useState<User | null>(null);
     const [products, setProducts] = useState<Product[]>([]);
     const [categories] = useState<Category[]>(categoriesData);
@@ -105,6 +106,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 setIsDelivery(Boolean(data.success));
             } catch {
                 setIsDelivery(false);
+            }
+
+            try {
+                const { data } = await axios.get("/api/admin/is-auth");
+                setIsAdmin(Boolean(data.success));
+            } catch {
+                setIsAdmin(false);
             }
 
             try {
@@ -376,6 +384,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         setIsSeller,
         isDelivery,
         setIsDelivery,
+        isAdmin,
+        setIsAdmin,
         user,
         setUser,
         fetchUser,
