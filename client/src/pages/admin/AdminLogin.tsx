@@ -91,7 +91,7 @@ export default function AdminLogin() {
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="w-full px-4 py-2.5 rounded-xl border border-app-border focus:border-app-green outline-none text-sm transition-colors"
-                                    placeholder="admin@kisanko.com"
+                                    placeholder="Enter your email"
                                 />
                             </div>
                             <div>
