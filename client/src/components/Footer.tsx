@@ -1,8 +1,18 @@
 import { Link } from "react-router-dom";
 import { BikeIcon } from "lucide-react";
 import { footerData } from "../assets/assets";
+import { useAppContext } from "../context/AppContext";
+
+const AUTH_ONLY_FOOTER_LINKS = new Set([
+    "Track Order",
+    "My Account",
+    "Order History",
+    "Addresses",
+]);
 
 const Footer = () => {
+    const { user } = useAppContext();
+
     return (
         <footer className="bg-app-green text-white">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
@@ -34,45 +44,51 @@ const Footer = () => {
                     </div>
 
                     {/* Link Sections */}
-                    {footerData.sections.map((section) => (
-                        <div key={section.title}>
-                            <h3 className="text-xs font-semibold uppercase tracking-wider mb-4 text-white">
-                                {section.title}
-                            </h3>
-                            <ul className="space-y-2.5 text-xs text-white/70">
-                                {section.links.map((item) => {
-                                    const targetTo =
-                                        item.label === "Order History"
-                                            ? "/orders"
-                                            : item.label === "Addresses"
-                                              ? "/addresses"
-                                              : "to" in item
-                                                ? item.to
-                                                : undefined;
+                    {footerData.sections.map((section) => {
+                        const visibleLinks = section.links.filter(
+                            (item) => user || !AUTH_ONLY_FOOTER_LINKS.has(item.label)
+                        );
 
-                                    return (
-                                        <li key={item.label}>
-                                            {targetTo && targetTo !== "#" ? (
-                                                <Link
-                                                    to={targetTo}
-                                                    className="hover:text-white transition-colors"
-                                                >
-                                                    {item.label}
-                                                </Link>
-                                            ) : (
-                                                <a
-                                                    href={"href" in item ? item.href : "#"}
-                                                    className="hover:text-white transition-colors"
-                                                >
-                                                    {item.label}
-                                                </a>
-                                            )}
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        </div>
-                    ))}
+                        return (
+                            <div key={section.title}>
+                                <h3 className="text-xs font-semibold uppercase tracking-wider mb-4 text-white">
+                                    {section.title}
+                                </h3>
+                                <ul className="space-y-2.5 text-xs text-white/70">
+                                    {visibleLinks.map((item) => {
+                                        const targetTo =
+                                            item.label === "Order History"
+                                                ? "/orders"
+                                                : item.label === "Addresses"
+                                                  ? "/addresses"
+                                                  : "to" in item
+                                                    ? item.to
+                                                    : undefined;
+
+                                        return (
+                                            <li key={item.label}>
+                                                {targetTo && targetTo !== "#" ? (
+                                                    <Link
+                                                        to={targetTo}
+                                                        className="hover:text-white transition-colors"
+                                                    >
+                                                        {item.label}
+                                                    </Link>
+                                                ) : (
+                                                    <a
+                                                        href={"href" in item ? item.href : "#"}
+                                                        className="hover:text-white transition-colors"
+                                                    >
+                                                        {item.label}
+                                                    </a>
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </div>
+                        );
+                    })}
 
                     {/* Contact Column */}
                     <div>

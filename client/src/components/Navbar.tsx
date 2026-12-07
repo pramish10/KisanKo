@@ -282,13 +282,15 @@ const Navbar = () => {
                                     {item.label}
                                 </NavLink>
                             ))}
-                            <Link
-                                to="/orders"
-                                onClick={() => setMobileMenuOpen(false)}
-                                className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
-                            >
-                                My Orders
-                            </Link>
+                            {user && (
+                                <Link
+                                    to="/orders"
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
+                                >
+                                    My Orders
+                                </Link>
+                            )}
                         </div>
                     </div>
                 )}
