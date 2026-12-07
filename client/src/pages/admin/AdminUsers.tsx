@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { SearchIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
+import AdminProfileModal from "../../components/admin/AdminProfileModal";
 import { useAppContext } from "../../context/AppContext";
 
 interface ManagedUser {
@@ -21,6 +22,7 @@ export default function AdminUsers() {
     const [search, setSearch] = useState("");
     const [busyId, setBusyId] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
+    const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
     useEffect(() => {
         const fetchUsers = async () => {
@@ -100,7 +102,7 @@ export default function AdminUsers() {
                 <div>
                     <h1 className="text-xl font-semibold text-zinc-900">Customers ({users.length})</h1>
                     <p className="text-sm text-app-text-light mt-0.5">
-                        View, activate/deactivate, or remove registered customer accounts.
+                        Click any customer name to view full details, addresses, or change password.
                     </p>
                 </div>
                 <div className="relative w-full sm:w-64">
@@ -140,15 +142,21 @@ export default function AdminUsers() {
                                 {filtered.map((u) => (
                                     <tr key={u._id} className="hover:bg-zinc-50/50 transition-colors">
                                         <td className="px-6 py-4">
-                                            <div className="flex items-center gap-3">
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedUserId(u._id)}
+                                                className="flex items-center gap-3 text-left group cursor-pointer"
+                                            >
                                                 <div className="size-9 rounded-full bg-app-green text-white text-xs font-semibold flex-center shrink-0">
                                                     {u.name.charAt(0).toUpperCase()}
                                                 </div>
                                                 <div>
-                                                    <p className="font-medium text-zinc-900">{u.name}</p>
+                                                    <p className="font-medium text-zinc-900 group-hover:text-app-green group-hover:underline transition-colors">
+                                                        {u.name}
+                                                    </p>
                                                     <p className="text-xs text-zinc-500">{u.email}</p>
                                                 </div>
-                                            </div>
+                                            </button>
                                         </td>
                                         <td className="px-6 py-4 text-zinc-600">{u.orderCount}</td>
                                         <td className="px-6 py-4">
@@ -233,6 +241,12 @@ export default function AdminUsers() {
                     </div>
                 </>
             )}
+            {/* Profile Details & Password Modal */}
+            <AdminProfileModal
+                role="customer"
+                profileId={selectedUserId}
+                onClose={() => setSelectedUserId(null)}
+            />
         </div>
     );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
     MailIcon,
     PhoneIcon,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
+import AdminProfileModal from "../../components/admin/AdminProfileModal";
 import { useAppContext } from "../../context/AppContext";
 
 interface ManagedDeliveryPartner {
@@ -33,6 +34,7 @@ export default function AdminDeliveryPartners() {
     const [saving, setSaving] = useState(false);
     const [busyId, setBusyId] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<ManagedDeliveryPartner | null>(null);
+    const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null);
     const [form, setForm] = useState({
         name: "",
         email: "",
@@ -40,6 +42,21 @@ export default function AdminDeliveryPartners() {
         phone: "",
         vehicleType: "bike",
     });
+
+    const refreshPartners = useCallback(async () => {
+        try {
+            const { data } = await axios.get("/api/admin/delivery-partners");
+            if (data.success) {
+                setPartners(data.partners || []);
+                setDefaultDeliveryEmail(data.defaultDeliveryEmail || null);
+            } else {
+                toast.error(data.message || "Failed to load delivery partners");
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
+    }, [axios]);
 
     useEffect(() => {
         const fetchPartners = async () => {
@@ -146,7 +163,8 @@ export default function AdminDeliveryPartners() {
                         Delivery Partners ({partners.length + (defaultDeliveryEmail ? 1 : 0)})
                     </h1>
                     <p className="text-sm text-app-text-light mt-0.5">
-                        Create and manage delivery partners that can sign in at /delivery/login.
+                        Create and manage delivery partners. Click any partner name to inspect
+                        details or change password.
                     </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -173,13 +191,17 @@ export default function AdminDeliveryPartners() {
             {/* Primary Env Delivery Partner Card */}
             {defaultDeliveryEmail && (
                 <div className="bg-white rounded-2xl border border-app-green/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={() => setSelectedPartnerId("primary-delivery")}
+                        className="flex items-center gap-3 text-left group cursor-pointer"
+                    >
                         <div className="size-10 rounded-full bg-app-green flex-center shrink-0">
                             <ShieldIcon className="size-5 text-white" />
                         </div>
                         <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                                <p className="font-semibold text-zinc-900 text-sm">
+                                <p className="font-semibold text-zinc-900 text-sm group-hover:text-app-green group-hover:underline transition-colors">
                                     Primary Delivery Partner Account
                                 </p>
                                 <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-app-green/10 text-app-green">
@@ -188,7 +210,7 @@ export default function AdminDeliveryPartners() {
                             </div>
                             <p className="text-xs text-zinc-500 mt-0.5">{defaultDeliveryEmail}</p>
                         </div>
-                    </div>
+                    </button>
                     <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-700 w-fit">
                         Active
                     </span>
@@ -216,21 +238,25 @@ export default function AdminDeliveryPartners() {
                             className="bg-white rounded-2xl border border-app-border p-5 space-y-3"
                         >
                             <div className="flex items-start justify-between gap-2">
-                                <div className="flex items-center gap-3 min-w-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedPartnerId(p._id)}
+                                    className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+                                >
                                     <div className="size-10 rounded-full bg-app-green flex-center shrink-0">
                                         <span className="text-white font-semibold text-sm">
                                             {p.name.charAt(0).toUpperCase()}
                                         </span>
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="font-semibold text-zinc-900 text-sm truncate">
+                                        <p className="font-semibold text-zinc-900 text-sm truncate group-hover:text-app-green group-hover:underline transition-colors">
                                             {p.name}
                                         </p>
                                         <p className="text-xs text-zinc-500 capitalize">
                                             {p.vehicleType}
                                         </p>
                                     </div>
-                                </div>
+                                </button>
                                 <span
                                     className={`px-2.5 py-1 text-[10px] font-semibold rounded-full shrink-0 ${
                                         p.isActive
@@ -433,6 +459,13 @@ export default function AdminDeliveryPartners() {
                     </div>
                 </>
             )}
+            {/* Profile Details & Password Modal */}
+            <AdminProfileModal
+                role="delivery"
+                profileId={selectedPartnerId}
+                onClose={() => setSelectedPartnerId(null)}
+                onPasswordChanged={refreshPartners}
+            />
         </div>
     );
 }

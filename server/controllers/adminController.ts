@@ -1,11 +1,15 @@
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import Seller from "../models/Seller.js";
 import DeliveryPartner from "../models/DeliveryPartner.js";
+import Address from "../models/Address.js";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
+import { createNotification } from "./notificationController.js";
+import { DEFAULT_PARTNER_LOCATION, DEFAULT_STORE_LOCATION } from "../utils/geo.js";
 import { authCookieOptions as cookieOptions, clearOtherAuthCookies } from "../configs/authCookies.js";
 
 const cleanEnv = (value?: string): string =>
@@ -172,6 +176,97 @@ export const getAllUsers = async (_req: Request, res: Response): Promise<void> =
     }
 };
 
+// GET /api/admin/users/:id
+export const getUserDetails = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const id = String(req.params.id || "");
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            res.json({ success: false, message: "User not found" });
+            return;
+        }
+
+        const [user, addresses, orderCount] = await Promise.all([
+            User.findById(id).select("-password").lean(),
+            Address.find({ userId: id }).sort({ isDefault: -1, _id: -1 }).lean(),
+            Order.countDocuments({ userId: id }),
+        ]);
+
+        if (!user) {
+            res.json({ success: false, message: "User not found" });
+            return;
+        }
+
+        res.json({
+            success: true,
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                phone: user.phone || "",
+                isActive: user.isActive !== false,
+                orderCount,
+                addresses,
+                createdAt: user.createdAt || null,
+                updatedAt: user.updatedAt || null,
+            },
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// PATCH /api/admin/users/:id/password
+export const changeUserPasswordByAdmin = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const id = String(req.params.id || "");
+        const { newPassword } = req.body;
+
+        if (!newPassword || typeof newPassword !== "string") {
+            res.json({ success: false, message: "New password is required" });
+            return;
+        }
+
+        if (newPassword.length < 6) {
+            res.json({
+                success: false,
+                message: "New password must be at least 6 characters long",
+            });
+            return;
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            res.json({ success: false, message: "User not found" });
+            return;
+        }
+
+        const user = await User.findById(id);
+        if (!user) {
+            res.json({ success: false, message: "User not found" });
+            return;
+        }
+
+        user.password = await bcrypt.hash(newPassword, 10);
+        await user.save();
+
+        await createNotification({
+            recipientRole: "customer",
+            recipientId: user._id.toString(),
+            title: "Password Changed by Admin",
+            message: "An administrator has updated your account password.",
+            type: "account",
+            link: "/account",
+        });
+
+        res.json({ success: true, message: "Customer password updated successfully" });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
 // PATCH /api/admin/users/:id/toggle-status
 export const toggleUserStatus = async (req: Request, res: Response): Promise<void> => {
     try {
@@ -288,10 +383,176 @@ export const createSeller = async (req: Request, res: Response): Promise<void> =
                 shopName: seller.shopName,
                 email: seller.email,
                 phone: seller.phone,
+                location: seller.location || { ...DEFAULT_STORE_LOCATION },
                 isActive: seller.isActive,
                 createdAt: seller.createdAt,
             },
         });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// GET /api/admin/sellers/:id
+export const getSellerDetails = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const id = String(req.params.id || "");
+        const envSellerEmail = cleanEnv(process.env.SELLER_EMAIL).toLowerCase();
+
+        if (id === "primary-seller") {
+            if (!envSellerEmail) {
+                res.json({ success: false, message: "Primary seller is not configured" });
+                return;
+            }
+
+            const existing = await Seller.findOne({ email: envSellerEmail })
+                .select("-password")
+                .lean();
+
+            if (existing) {
+                res.json({
+                    success: true,
+                    seller: {
+                        ...existing,
+                        location: existing.location || { ...DEFAULT_STORE_LOCATION },
+                        isEnvAccount: false,
+                    },
+                });
+                return;
+            }
+
+            res.json({
+                success: true,
+                seller: {
+                    _id: "primary-seller",
+                    name: "Primary Seller",
+                    shopName: "KisanKo Store",
+                    email: envSellerEmail,
+                    phone: "",
+                    location: { ...DEFAULT_STORE_LOCATION },
+                    isActive: true,
+                    isEnvAccount: true,
+                    createdAt: null,
+                    updatedAt: null,
+                },
+            });
+            return;
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            res.json({ success: false, message: "Seller not found" });
+            return;
+        }
+
+        const seller = await Seller.findById(id).select("-password").lean();
+        if (!seller) {
+            res.json({ success: false, message: "Seller not found" });
+            return;
+        }
+
+        res.json({
+            success: true,
+            seller: {
+                ...seller,
+                location: seller.location || { ...DEFAULT_STORE_LOCATION },
+                isEnvAccount: false,
+            },
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// PATCH /api/admin/sellers/:id/password
+export const changeSellerPasswordByAdmin = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const id = String(req.params.id || "");
+        const { newPassword } = req.body;
+
+        if (!newPassword || typeof newPassword !== "string") {
+            res.json({ success: false, message: "New password is required" });
+            return;
+        }
+
+        if (newPassword.length < 6) {
+            res.json({
+                success: false,
+                message: "New password must be at least 6 characters long",
+            });
+            return;
+        }
+
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+        if (id === "primary-seller") {
+            const envSellerEmail = cleanEnv(process.env.SELLER_EMAIL).toLowerCase();
+            if (!envSellerEmail) {
+                res.json({ success: false, message: "Primary seller is not configured" });
+                return;
+            }
+
+            let seller = await Seller.findOne({ email: envSellerEmail });
+            if (seller) {
+                seller.password = hashedPassword;
+                await seller.save();
+            } else {
+                seller = await Seller.create({
+                    name: "Primary Seller",
+                    shopName: "KisanKo Store",
+                    email: envSellerEmail,
+                    phone: "",
+                    location: { ...DEFAULT_STORE_LOCATION },
+                    password: hashedPassword,
+                    isActive: true,
+                });
+            }
+
+            await createNotification({
+                recipientRole: "seller",
+                recipientId: seller._id.toString(),
+                title: "Password Changed by Admin",
+                message: "An administrator has updated your seller account password.",
+                type: "account",
+                link: "/seller/account",
+            });
+
+            const safeSeller = await Seller.findById(seller._id).select("-password").lean();
+            res.json({
+                success: true,
+                message: "Seller password updated successfully",
+                seller: safeSeller,
+            });
+            return;
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            res.json({ success: false, message: "Seller not found" });
+            return;
+        }
+
+        const seller = await Seller.findById(id);
+        if (!seller) {
+            res.json({ success: false, message: "Seller not found" });
+            return;
+        }
+
+        seller.password = hashedPassword;
+        await seller.save();
+
+        await createNotification({
+            recipientRole: "seller",
+            recipientId: seller._id.toString(),
+            title: "Password Changed by Admin",
+            message: "An administrator has updated your seller account password.",
+            type: "account",
+            link: "/seller/account",
+        });
+
+        res.json({ success: true, message: "Seller password updated successfully" });
     } catch (error) {
         const message = error instanceof Error ? error.message : "Something went wrong";
         console.log(message);
@@ -423,10 +684,189 @@ export const createDeliveryPartner = async (req: Request, res: Response): Promis
                 email: partner.email,
                 phone: partner.phone,
                 vehicleType: partner.vehicleType,
+                location: partner.location || { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
                 isActive: partner.isActive,
                 createdAt: partner.createdAt,
             },
         });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// GET /api/admin/delivery-partners/:id
+export const getDeliveryPartnerDetails = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const id = String(req.params.id || "");
+        const envDeliveryEmail = cleanEnv(process.env.DELIVERY_EMAIL).toLowerCase();
+
+        if (id === "primary-delivery") {
+            if (!envDeliveryEmail) {
+                res.json({ success: false, message: "Primary delivery partner is not configured" });
+                return;
+            }
+
+            const existing = await DeliveryPartner.findOne({ email: envDeliveryEmail })
+                .select("-password")
+                .lean();
+
+            if (existing) {
+                const deliveryCount = await Order.countDocuments({ deliveryPartner: existing._id });
+                res.json({
+                    success: true,
+                    partner: {
+                        ...existing,
+                        location: existing.location || { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
+                        deliveryCount,
+                        isEnvAccount: false,
+                    },
+                });
+                return;
+            }
+
+            res.json({
+                success: true,
+                partner: {
+                    _id: "primary-delivery",
+                    name: "Primary Delivery Partner",
+                    email: envDeliveryEmail,
+                    phone: "",
+                    vehicleType: "bike",
+                    location: { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
+                    isActive: true,
+                    deliveryCount: 0,
+                    isEnvAccount: true,
+                    createdAt: null,
+                    updatedAt: null,
+                },
+            });
+            return;
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            res.json({ success: false, message: "Delivery partner not found" });
+            return;
+        }
+
+        const [partner, deliveryCount] = await Promise.all([
+            DeliveryPartner.findById(id).select("-password").lean(),
+            Order.countDocuments({ deliveryPartner: id }),
+        ]);
+
+        if (!partner) {
+            res.json({ success: false, message: "Delivery partner not found" });
+            return;
+        }
+
+        res.json({
+            success: true,
+            partner: {
+                ...partner,
+                location: partner.location || { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
+                deliveryCount,
+                isEnvAccount: false,
+            },
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// PATCH /api/admin/delivery-partners/:id/password
+export const changeDeliveryPartnerPasswordByAdmin = async (
+    req: Request,
+    res: Response
+): Promise<void> => {
+    try {
+        const id = String(req.params.id || "");
+        const { newPassword } = req.body;
+
+        if (!newPassword || typeof newPassword !== "string") {
+            res.json({ success: false, message: "New password is required" });
+            return;
+        }
+
+        if (newPassword.length < 6) {
+            res.json({
+                success: false,
+                message: "New password must be at least 6 characters long",
+            });
+            return;
+        }
+
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+        if (id === "primary-delivery") {
+            const envDeliveryEmail = cleanEnv(process.env.DELIVERY_EMAIL).toLowerCase();
+            if (!envDeliveryEmail) {
+                res.json({ success: false, message: "Primary delivery partner is not configured" });
+                return;
+            }
+
+            let partner = await DeliveryPartner.findOne({ email: envDeliveryEmail });
+            if (partner) {
+                partner.password = hashedPassword;
+                await partner.save();
+            } else {
+                partner = await DeliveryPartner.create({
+                    name: "Primary Delivery Partner",
+                    email: envDeliveryEmail,
+                    phone: "",
+                    vehicleType: "bike",
+                    location: { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
+                    password: hashedPassword,
+                    isActive: true,
+                });
+            }
+
+            await createNotification({
+                recipientRole: "delivery",
+                recipientId: partner._id.toString(),
+                title: "Password Changed by Admin",
+                message: "An administrator has updated your delivery partner password.",
+                type: "account",
+                link: "/delivery/account",
+            });
+
+            const safePartner = await DeliveryPartner.findById(partner._id)
+                .select("-password")
+                .lean();
+            res.json({
+                success: true,
+                message: "Delivery partner password updated successfully",
+                partner: safePartner,
+            });
+            return;
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            res.json({ success: false, message: "Delivery partner not found" });
+            return;
+        }
+
+        const partner = await DeliveryPartner.findById(id);
+        if (!partner) {
+            res.json({ success: false, message: "Delivery partner not found" });
+            return;
+        }
+
+        partner.password = hashedPassword;
+        await partner.save();
+
+        await createNotification({
+            recipientRole: "delivery",
+            recipientId: partner._id.toString(),
+            title: "Password Changed by Admin",
+            message: "An administrator has updated your delivery partner password.",
+            type: "account",
+            link: "/delivery/account",
+        });
+
+        res.json({ success: true, message: "Delivery partner password updated successfully" });
     } catch (error) {
         const message = error instanceof Error ? error.message : "Something went wrong";
         console.log(message);

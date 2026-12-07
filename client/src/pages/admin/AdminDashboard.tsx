@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
+import AdminProfileModal from "../../components/admin/AdminProfileModal";
 import { statusColors } from "../../assets/assets";
 import { normalizeBackendOrder, useAppContext } from "../../context/AppContext";
 import type { Order } from "../../types";
@@ -30,6 +31,7 @@ export default function AdminDashboard() {
     const { currency, axios } = useAppContext();
     const [stats, setStats] = useState<AdminStats | null>(null);
     const [loading, setLoading] = useState(true);
+    const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
 
     useEffect(() => {
         const fetchDashboard = async () => {
@@ -172,12 +174,31 @@ export default function AdminDashboard() {
                                                 #{order._id.slice(-6).toUpperCase()}
                                             </td>
                                             <td className="px-6 py-4">
-                                                <p className="font-medium text-zinc-900">
-                                                    {customer?.name || "—"}
-                                                </p>
-                                                <p className="text-xs text-zinc-500">
-                                                    {customer?.email || ""}
-                                                </p>
+                                                {customer?._id ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setSelectedCustomerId(customer._id)
+                                                        }
+                                                        className="text-left group cursor-pointer"
+                                                    >
+                                                        <p className="font-medium text-zinc-900 group-hover:text-app-green group-hover:underline transition-colors">
+                                                            {customer.name || "—"}
+                                                        </p>
+                                                        <p className="text-xs text-zinc-500">
+                                                            {customer.email || ""}
+                                                        </p>
+                                                    </button>
+                                                ) : (
+                                                    <>
+                                                        <p className="font-medium text-zinc-900">
+                                                            {customer?.name || "—"}
+                                                        </p>
+                                                        <p className="text-xs text-zinc-500">
+                                                            {customer?.email || ""}
+                                                        </p>
+                                                    </>
+                                                )}
                                             </td>
                                             <td className="px-6 py-4 text-zinc-600">
                                                 {order.items?.length || 0} items
@@ -207,6 +228,11 @@ export default function AdminDashboard() {
                     </table>
                 </div>
             </div>
+            <AdminProfileModal
+                role="customer"
+                profileId={selectedCustomerId}
+                onClose={() => setSelectedCustomerId(null)}
+            />
         </div>
     );
 }
