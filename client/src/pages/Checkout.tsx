@@ -12,11 +12,14 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAppContext } from "../context/AppContext";
+import { triggerNotificationsRefresh } from "../utils/notifications";
+import Loading from "../components/Loading";
 
 const Checkout = () => {
     const {
         currency,
         user,
+        authLoading,
         axios,
         cart,
         cartCount,
@@ -40,10 +43,17 @@ const Checkout = () => {
     const [placingOrder, setPlacingOrder] = useState(false);
 
     useEffect(() => {
+        if (!authLoading && !user) {
+            navigate("/login", { replace: true });
+            return;
+        }
         if (user) {
             fetchAddresses();
         }
-    }, [user, fetchAddresses]);
+    }, [authLoading, user, navigate, fetchAddresses]);
+
+    if (authLoading) return <Loading />;
+    if (!user) return null;
 
     const activeAddress =
         addresses.find((a) => a._id === selectedAddressId) || defaultAddress || null;
@@ -83,6 +93,7 @@ const Checkout = () => {
                     toast.success(data.message);
                     setCartItems({});
                     await fetchUserOrders();
+                    triggerNotificationsRefresh();
                     navigate("/orders");
                 } else {
                     toast.error(data.message);

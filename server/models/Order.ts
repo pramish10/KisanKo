@@ -1,4 +1,4 @@
-import mongoose, { Document, Model, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema, Types } from "mongoose";
 
 export interface IOrderItem {
     product: string;
@@ -11,8 +11,26 @@ export interface IOrderStatusHistory {
     note: string;
 }
 
+export interface IPickupLocation {
+    sellerName: string;
+    shopName: string;
+    address: string;
+    phone: string;
+    lat: number;
+    lng: number;
+}
+
+export interface ILiveLocation {
+    lat: number;
+    lng: number;
+    updatedAt?: string;
+}
+
+export type DeliveryDispatchMode = "" | "manual" | "auto";
+
 export interface IOrder extends Document {
     userId: string;
+    sellerId?: string;
     items: IOrderItem[];
     subtotal: number;
     deliveryFee: number;
@@ -20,6 +38,12 @@ export interface IOrder extends Document {
     amount: number;
     total: number;
     address: string;
+    pickupLocation?: IPickupLocation;
+    deliveryPartner?: Types.ObjectId | null;
+    deliveryMode: DeliveryDispatchMode;
+    nearbyRadiusKm: number;
+    acceptedAt?: Date | null;
+    liveLocation?: ILiveLocation;
     status: string;
     statusHistory: IOrderStatusHistory[];
     deliveryOtp: string;
@@ -29,6 +53,7 @@ export interface IOrder extends Document {
 
 const orderSchema = new Schema<IOrder>({
     userId: { type: String, required: true, ref: 'user' },
+    sellerId: { type: String, default: '' },
     items: [
         {
             product: { type: String, required: true, ref: 'product' },
@@ -41,6 +66,37 @@ const orderSchema = new Schema<IOrder>({
     amount: { type: Number, required: true },
     total: { type: Number, required: true },
     address: { type: String, required: true, ref: 'address' },
+    pickupLocation: {
+        sellerName: { type: String, default: 'Primary Seller' },
+        shopName: { type: String, default: 'KisanKo Store' },
+        address: { type: String, default: 'Lazimpat Road, Kathmandu 44600' },
+        phone: { type: String, default: '' },
+        lat: { type: Number, default: 27.7215 },
+        lng: { type: Number, default: 85.3208 },
+    },
+    deliveryPartner: {
+        type: Schema.Types.ObjectId,
+        ref: 'deliveryPartner',
+        default: null,
+    },
+    deliveryMode: {
+        type: String,
+        enum: ['', 'manual', 'auto'],
+        default: '',
+    },
+    nearbyRadiusKm: {
+        type: Number,
+        default: 15,
+    },
+    acceptedAt: {
+        type: Date,
+        default: null,
+    },
+    liveLocation: {
+        lat: { type: Number, default: 0 },
+        lng: { type: Number, default: 0 },
+        updatedAt: { type: String, default: '' },
+    },
     status: { type: String, default: 'Placed' },
     statusHistory: [
         {

@@ -6,7 +6,16 @@ import { useAppContext } from "../context/AppContext";
 import { heroSectionData } from "../assets/assets";
 
 const Login = () => {
-    const { loginUser, registerUser } = useAppContext();
+    const { loginUser, registerUser, user, isSeller, isDelivery, isAdmin } = useAppContext();
+    const activeNonCustomerRole = !user
+        ? isSeller
+            ? { label: "Seller", to: "/seller" }
+            : isDelivery
+              ? { label: "Delivery Partner", to: "/delivery" }
+              : isAdmin
+                ? { label: "Admin", to: "/admin" }
+                : null
+        : null;
 
     const [mode, setMode] = useState<"login" | "register">("login");
     const [name, setName] = useState("");
@@ -117,6 +126,25 @@ const Login = () => {
                             )}
                         </p>
                     </div>
+
+                    {/* Active Role Notice */}
+                    {activeNonCustomerRole && (
+                        <div className="mt-6 rounded-xl bg-white border border-app-border px-4 py-3 text-xs text-app-text-light flex items-center justify-between gap-3">
+                            <span>
+                                Signed in as{" "}
+                                <strong className="text-app-green">
+                                    {activeNonCustomerRole.label}
+                                </strong>
+                                . Signing in here will switch to a customer session.
+                            </span>
+                            <Link
+                                to={activeNonCustomerRole.to}
+                                className="font-semibold text-app-green hover:text-app-orange shrink-0"
+                            >
+                                Return
+                            </Link>
+                        </div>
+                    )}
 
                     {/* Form */}
                     <form onSubmit={handleSubmit} className="mt-8 space-y-5">

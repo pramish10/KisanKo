@@ -3,25 +3,33 @@ import { Link } from "react-router-dom";
 import { CalendarIcon, ChevronRightIcon, PackageIcon } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 import { statusColors } from "../assets/assets";
+import Loading from "../components/Loading";
 
-type OrderTab = "All Orders" | "Placed" | "Out for Delivery" | "Delivered" | "Cancelled";
+type OrderTab = "All Orders" | "Placed" | "Packed" | "Out for Delivery" | "Delivered" | "Cancelled";
 
-const TABS: OrderTab[] = ["All Orders", "Placed", "Out for Delivery", "Delivered", "Cancelled"];
+const TABS: OrderTab[] = ["All Orders", "Placed", "Packed", "Out for Delivery", "Delivered", "Cancelled"];
 
 const MyOrders = () => {
-    const { currency, user, orders, fetchUserOrders } = useAppContext();
+    const { currency, user, authLoading, navigate, orders, fetchUserOrders } = useAppContext();
     const [activeTab, setActiveTab] = useState<OrderTab>("All Orders");
 
     useEffect(() => {
+        if (!authLoading && !user) {
+            navigate("/login", { replace: true });
+            return;
+        }
         if (user) {
             fetchUserOrders();
         }
-    }, [user, fetchUserOrders]);
+    }, [authLoading, user, navigate, fetchUserOrders]);
 
     const filteredOrders = useMemo(() => {
         if (activeTab === "All Orders") return orders;
         return orders.filter((order) => order.status === activeTab);
     }, [orders, activeTab]);
+
+    if (authLoading) return <Loading />;
+    if (!user) return null;
 
     return (
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-16 min-h-[65vh] animate-fade-in">

@@ -99,12 +99,6 @@ const Footer = () => {
                                 );
                             })}
                         </ul>
-                        <Link
-                            to="/contact"
-                            className="inline-block mt-4 text-xs font-semibold text-app-orange hover:text-white transition-colors"
-                        >
-                            Send us a message &rarr;
-                        </Link>
                     </div>
                 </div>
 

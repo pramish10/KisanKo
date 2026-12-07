@@ -2,14 +2,8 @@ import { Request, Response } from "express";
 import User from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-
-const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-
-const cookieOptions = {
-    httpOnly: true, // Prevent JavaScript to access cookie
-    secure: isProduction, // Use secure cookies in production
-    sameSite: (isProduction ? 'none' : 'strict') as 'none' | 'strict', // Allow cross-site cookies in production
-};
+import { createNotification } from "./notificationController.js";
+import { authCookieOptions as cookieOptions, clearOtherAuthCookies } from "../configs/authCookies.js";
 
 // Register User : /api/user/register
 export const register = async (req: Request, res: Response): Promise<void> => {
@@ -82,6 +76,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET as string, { expiresIn: '7d' });
 
+        clearOtherAuthCookies(res, 'token');
         res.cookie('token', token, {
             ...cookieOptions,
             maxAge: 7 * 24 * 60 * 60 * 1000,
@@ -166,6 +161,15 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
             return;
         }
 
+        await createNotification({
+            recipientRole: "customer",
+            recipientId: updatedUser._id.toString(),
+            title: "Account Updated",
+            message: "Your profile information was updated successfully.",
+            type: "account",
+            link: "/account",
+        });
+
         res.json({
             success: true,
             message: 'Account information updated successfully',
@@ -208,6 +212,15 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
 
         user.password = await bcrypt.hash(String(newPassword), 10);
         await user.save();
+
+        await createNotification({
+            recipientRole: "customer",
+            recipientId: user._id.toString(),
+            title: "Password Changed",
+            message: "Your account password was updated successfully.",
+            type: "account",
+            link: "/account",
+        });
 
         res.json({ success: true, message: 'Password updated successfully' });
     } catch (error) {

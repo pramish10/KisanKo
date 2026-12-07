@@ -1,8 +1,82 @@
 import { Request, Response } from "express";
+import bcrypt from "bcryptjs";
 import Stripe from "stripe";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import User from "../models/User.js";
+import Seller from "../models/Seller.js";
+import DeliveryPartner, { type IDeliveryPartner } from "../models/DeliveryPartner.js";
+import { createNotification } from "./notificationController.js";
+import {
+    calculateDistanceKm,
+    DEFAULT_PARTNER_LOCATION,
+    DEFAULT_STORE_LOCATION,
+    isValidCoord,
+} from "../utils/geo.js";
+
+const cleanEnv = (value?: string): string =>
+    (value || "").trim().replace(/^["']|["']$/g, "");
+
+const resolveSellerPickupInfo = async (req: Request) => {
+    const { sellerId, sellerEmail } = req.body || {};
+
+    let sellerDoc = null;
+    if (sellerId) {
+        sellerDoc = await Seller.findById(sellerId).select("name shopName phone location");
+    } else if (sellerEmail) {
+        sellerDoc = await Seller.findOne({ email: String(sellerEmail).toLowerCase() }).select(
+            "name shopName phone location"
+        );
+    }
+
+    if (sellerDoc) {
+        const hasValidLoc = isValidCoord(sellerDoc.location?.lat, sellerDoc.location?.lng);
+        return {
+            sellerId: sellerDoc._id.toString(),
+            pickupLocation: {
+                sellerName: sellerDoc.name || "Seller",
+                shopName: sellerDoc.shopName || sellerDoc.name || "KisanKo Store",
+                address: sellerDoc.location?.address || DEFAULT_STORE_LOCATION.address,
+                phone: sellerDoc.phone || "",
+                lat: hasValidLoc ? sellerDoc.location.lat : DEFAULT_STORE_LOCATION.lat,
+                lng: hasValidLoc ? sellerDoc.location.lng : DEFAULT_STORE_LOCATION.lng,
+            },
+        };
+    }
+
+    return {
+        sellerId: sellerEmail ? String(sellerEmail).toLowerCase() : "primary-seller",
+        pickupLocation: {
+            sellerName: "Primary Seller",
+            shopName: "KisanKo Store",
+            address: DEFAULT_STORE_LOCATION.address,
+            phone: "+977 1-4528910",
+            lat: DEFAULT_STORE_LOCATION.lat,
+            lng: DEFAULT_STORE_LOCATION.lng,
+        },
+    };
+};
+
+const ensureEnvDeliveryPartnerDoc = async (): Promise<IDeliveryPartner | null> => {
+    const envEmail = cleanEnv(process.env.DELIVERY_EMAIL).toLowerCase();
+    if (!envEmail) return null;
+
+    const existing = await DeliveryPartner.findOne({ email: envEmail });
+    if (existing) return existing;
+
+    const envPassword = cleanEnv(process.env.DELIVERY_PASSWORD) || "delivery123";
+    const hashedPassword = await bcrypt.hash(envPassword, 10);
+
+    return DeliveryPartner.create({
+        name: "Primary Delivery Partner",
+        email: envEmail,
+        phone: "+977 980-0000000",
+        vehicleType: "bike",
+        location: { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
+        password: hashedPassword,
+        isActive: true,
+    });
+};
 
 // Place Order COD : /api/order/cod
 export const placeOrderCOD = async (req: Request, res: Response): Promise<void> => {
@@ -31,7 +105,7 @@ export const placeOrderCOD = async (req: Request, res: Response): Promise<void> 
         const amount = Number((subtotal + deliveryFee + tax).toFixed(2));
         const deliveryOtp = String(Math.floor(100000 + Math.random() * 900000));
 
-        await Order.create({
+        const order = await Order.create({
             userId,
             items,
             subtotal,
@@ -51,6 +125,26 @@ export const placeOrderCOD = async (req: Request, res: Response): Promise<void> 
             ],
             deliveryOtp,
         });
+
+        const shortId = order._id.toString().slice(-6).toUpperCase();
+        await Promise.all([
+            createNotification({
+                recipientRole: "customer",
+                recipientId: String(userId),
+                title: "Order Placed",
+                message: `Your COD order #${shortId} (NPR ${amount.toFixed(2)}) has been placed.`,
+                type: "order",
+                link: `/orders/${order._id}`,
+            }),
+            createNotification({
+                recipientRole: "seller",
+                recipientId: "broadcast",
+                title: "New Customer Order",
+                message: `Order #${shortId} for NPR ${amount.toFixed(2)} (COD) was placed.`,
+                type: "order",
+                link: "/seller/orders",
+            }),
+        ]);
 
         res.json({ success: true, message: 'Order Placed Successfully' });
     } catch (error) {
@@ -203,7 +297,32 @@ export const stripeWebhooks = async (req: Request, res: Response): Promise<void>
 
             // Mark Payment as Paid
             if (orderId) {
-                await Order.findByIdAndUpdate(orderId, { isPaid: true });
+                const paidOrder = await Order.findByIdAndUpdate(
+                    orderId,
+                    { isPaid: true },
+                    { new: true }
+                );
+                if (paidOrder) {
+                    const shortId = paidOrder._id.toString().slice(-6).toUpperCase();
+                    await Promise.all([
+                        createNotification({
+                            recipientRole: "customer",
+                            recipientId: String(paidOrder.userId),
+                            title: "Payment Confirmed",
+                            message: `Payment received for order #${shortId} (NPR ${paidOrder.total.toFixed(2)}).`,
+                            type: "order",
+                            link: `/orders/${paidOrder._id}`,
+                        }),
+                        createNotification({
+                            recipientRole: "seller",
+                            recipientId: "broadcast",
+                            title: "New Paid Order",
+                            message: `Online order #${shortId} for NPR ${paidOrder.total.toFixed(2)} has been paid.`,
+                            type: "order",
+                            link: "/seller/orders",
+                        }),
+                    ]);
+                }
             }
             // Clear user cart
             if (userId) {
@@ -243,6 +362,7 @@ export const getUserOrders = async (req: Request, res: Response): Promise<void> 
             $or: [{ paymentType: 'COD' }, { isPaid: true }],
         })
             .populate('items.product address')
+            .populate('deliveryPartner', 'name email phone vehicleType location isActive')
             .sort({ createdAt: -1 });
 
         res.json({ success: true, orders });
@@ -259,7 +379,8 @@ export const getAllOrders = async (_req: Request, res: Response): Promise<void> 
             $or: [{ paymentType: 'COD' }, { isPaid: true }],
         })
             .populate('items.product address')
-            .populate('userId', 'name email')
+            .populate('userId', 'name email phone')
+            .populate('deliveryPartner', 'name email phone vehicleType location isActive')
             .sort({ createdAt: -1 });
 
         res.json({ success: true, orders });
@@ -310,9 +431,423 @@ export const cancelOrder = async (req: Request, res: Response): Promise<void> =>
 
         await order.save();
 
+        const shortId = order._id.toString().slice(-6).toUpperCase();
+        await Promise.all([
+            createNotification({
+                recipientRole: "customer",
+                recipientId: String(userId),
+                title: "Order Cancelled",
+                message: `Your order #${shortId} has been cancelled.`,
+                type: "order",
+                link: `/orders/${order._id}`,
+            }),
+            createNotification({
+                recipientRole: "seller",
+                recipientId: "broadcast",
+                title: "Order Cancelled by Customer",
+                message: `Order #${shortId} was cancelled by the customer.`,
+                type: "order",
+                link: "/seller/orders",
+            }),
+        ]);
+
         res.json({ success: true, message: 'Order cancelled successfully', order });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Something went wrong';
+        res.json({ success: false, message });
+    }
+};
+
+// Get Nearest Active Delivery Partners (for Seller Out-for-Delivery dispatch) : /api/order/delivery-partners
+export const getNearestDeliveryPartners = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { pickupLocation } = await resolveSellerPickupInfo(req);
+
+        // Fetch all active DB delivery partners
+        const dbPartners = await DeliveryPartner.find({ isActive: true })
+            .select("-password")
+            .lean();
+
+        const envDeliveryEmail = cleanEnv(process.env.DELIVERY_EMAIL).toLowerCase();
+        const envAlreadyInDb = envDeliveryEmail
+            ? dbPartners.some((p) => p.email.toLowerCase() === envDeliveryEmail)
+            : true;
+
+        // Count active assigned deliveries per partner
+        const activeCounts = await Order.aggregate([
+            {
+                $match: {
+                    deliveryPartner: { $ne: null },
+                    status: { $nin: ["Delivered", "Cancelled"] },
+                },
+            },
+            { $group: { _id: "$deliveryPartner", count: { $sum: 1 } } },
+        ]);
+
+        const activeCountMap = new Map<string, number>();
+        for (const entry of activeCounts) {
+            if (entry._id) {
+                activeCountMap.set(String(entry._id), entry.count);
+            }
+        }
+
+        const formattedPartners = dbPartners.map((partner) => {
+            const hasValidLoc = isValidCoord(partner.location?.lat, partner.location?.lng);
+            const lat = hasValidLoc ? partner.location!.lat : DEFAULT_PARTNER_LOCATION.lat;
+            const lng = hasValidLoc ? partner.location!.lng : DEFAULT_PARTNER_LOCATION.lng;
+            const distanceKm = calculateDistanceKm(pickupLocation.lat, pickupLocation.lng, lat, lng);
+
+            return {
+                _id: String(partner._id),
+                name: partner.name,
+                email: partner.email,
+                phone: partner.phone || "",
+                vehicleType: partner.vehicleType || "bike",
+                isActive: partner.isActive,
+                location: {
+                    address: partner.location?.address || DEFAULT_PARTNER_LOCATION.address,
+                    lat,
+                    lng,
+                    updatedAt: partner.location?.updatedAt || null,
+                },
+                hasLiveLocation: Boolean(partner.location?.updatedAt),
+                activeDeliveries: activeCountMap.get(String(partner._id)) || 0,
+                distanceKm,
+            };
+        });
+
+        // Include primary env delivery partner if configured and not yet persisted in MongoDB
+        if (envDeliveryEmail && !envAlreadyInDb) {
+            const lat = DEFAULT_PARTNER_LOCATION.lat;
+            const lng = DEFAULT_PARTNER_LOCATION.lng;
+            formattedPartners.push({
+                _id: "primary-delivery",
+                name: "Primary Delivery Partner",
+                email: envDeliveryEmail,
+                phone: "",
+                vehicleType: "bike",
+                isActive: true,
+                location: {
+                    address: DEFAULT_PARTNER_LOCATION.address,
+                    lat,
+                    lng,
+                    updatedAt: null,
+                },
+                hasLiveLocation: false,
+                activeDeliveries: 0,
+                distanceKm: calculateDistanceKm(pickupLocation.lat, pickupLocation.lng, lat, lng),
+            });
+        }
+
+        formattedPartners.sort((a, b) => a.distanceKm - b.distanceKm);
+
+        res.json({
+            success: true,
+            pickupLocation,
+            partners: formattedPartners,
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        res.json({ success: false, message });
+    }
+};
+
+// Update Order Status (by Seller) : /api/order/status
+export const updateOrderStatus = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const {
+            orderId,
+            status,
+            deliveryMode,
+            deliveryPartnerId,
+            nearbyRadiusKm,
+            reason,
+        } = req.body;
+
+        const allowedSellerStatuses = ["Packed", "Out for Delivery", "Cancelled"];
+
+        if (!orderId || !status || !allowedSellerStatuses.includes(status)) {
+            res.json({
+                success: false,
+                message: "Valid order ID and status (Packed, Out for Delivery, or Cancelled) are required",
+            });
+            return;
+        }
+
+        const order = await Order.findById(orderId);
+        if (!order) {
+            res.json({ success: false, message: "Order not found" });
+            return;
+        }
+
+        if (order.status === "Delivered") {
+            res.json({ success: false, message: "Delivered orders cannot be modified" });
+            return;
+        }
+
+        if (order.status === "Cancelled") {
+            res.json({ success: false, message: "Order is already cancelled" });
+            return;
+        }
+
+        // Enforce staged seller transitions:
+        // Placed/Confirmed -> Packed | Cancelled
+        // Packed -> Out for Delivery | Cancelled
+        // Out for Delivery -> Out for Delivery (reassign if unassigned) | Cancelled
+        if (status === "Packed" && order.status !== "Placed" && order.status !== "Confirmed") {
+            res.json({
+                success: false,
+                message: "Only newly placed orders can be marked as Packed",
+            });
+            return;
+        }
+
+        if (
+            status === "Out for Delivery" &&
+            order.status !== "Packed" &&
+            !(order.status === "Out for Delivery" && !order.deliveryPartner)
+        ) {
+            res.json({
+                success: false,
+                message: "Order must be Packed before switching to Out for Delivery",
+            });
+            return;
+        }
+
+        const { sellerId, pickupLocation } = await resolveSellerPickupInfo(req);
+        order.sellerId = sellerId;
+        order.pickupLocation = pickupLocation;
+
+        const shortId = order._id.toString().slice(-6).toUpperCase();
+        const tasks: Promise<unknown>[] = [];
+
+        if (status === "Packed") {
+            order.status = "Packed";
+            order.statusHistory.push({
+                status: "Packed",
+                timestamp: new Date().toISOString(),
+                note: `Order packed by ${pickupLocation.shopName} and getting ready for delivery`,
+            });
+
+            tasks.push(
+                createNotification({
+                    recipientRole: "customer",
+                    recipientId: String(order.userId),
+                    title: "Order Packed",
+                    message: `Your order #${shortId} is packed and on the way to delivery.`,
+                    type: "order",
+                    link: `/orders/${order._id}`,
+                })
+            );
+        } else if (status === "Cancelled") {
+            const prevPartnerId = order.deliveryPartner ? String(order.deliveryPartner) : null;
+            const cancelNote =
+                typeof reason === "string" && reason.trim()
+                    ? `Cancelled by seller: ${reason.trim()}`
+                    : "Cancelled by seller";
+
+            order.status = "Cancelled";
+            order.statusHistory.push({
+                status: "Cancelled",
+                timestamp: new Date().toISOString(),
+                note: cancelNote,
+            });
+
+            tasks.push(
+                createNotification({
+                    recipientRole: "customer",
+                    recipientId: String(order.userId),
+                    title: "Order Cancelled",
+                    message:
+                        typeof reason === "string" && reason.trim()
+                            ? `Your order #${shortId} was cancelled by the seller (${reason.trim()}).`
+                            : `Your order #${shortId} was cancelled by the seller.`,
+                    type: "order",
+                    link: `/orders/${order._id}`,
+                })
+            );
+
+            if (prevPartnerId) {
+                tasks.push(
+                    createNotification({
+                        recipientRole: "delivery",
+                        recipientId: prevPartnerId,
+                        title: "Assigned Order Cancelled",
+                        message: `Order #${shortId} was cancelled by the seller.`,
+                        type: "delivery",
+                        link: "/delivery",
+                    })
+                );
+            }
+        } else if (status === "Out for Delivery") {
+            const mode = deliveryMode === "manual" ? "manual" : "auto";
+
+            if (mode === "manual") {
+                if (!deliveryPartnerId) {
+                    res.json({
+                        success: false,
+                        message: "Please select a delivery partner for manual dispatch",
+                    });
+                    return;
+                }
+
+                let partner: IDeliveryPartner | null = null;
+                if (deliveryPartnerId === "primary-delivery") {
+                    partner = await ensureEnvDeliveryPartnerDoc();
+                } else {
+                    partner = await DeliveryPartner.findOne({
+                        _id: deliveryPartnerId,
+                        isActive: true,
+                    });
+                }
+
+                if (!partner) {
+                    res.json({
+                        success: false,
+                        message: "Selected delivery partner is unavailable",
+                    });
+                    return;
+                }
+
+                order.status = "Out for Delivery";
+                order.deliveryMode = "manual";
+                order.deliveryPartner = partner._id;
+                order.acceptedAt = new Date();
+                const partnerLat = isValidCoord(partner.location?.lat, partner.location?.lng)
+                    ? partner.location.lat
+                    : DEFAULT_PARTNER_LOCATION.lat;
+                const partnerLng = isValidCoord(partner.location?.lat, partner.location?.lng)
+                    ? partner.location.lng
+                    : DEFAULT_PARTNER_LOCATION.lng;
+                order.liveLocation = {
+                    lat: partnerLat,
+                    lng: partnerLng,
+                    updatedAt: new Date().toISOString(),
+                };
+                order.statusHistory.push({
+                    status: "Out for Delivery",
+                    timestamp: new Date().toISOString(),
+                    note: `Out for delivery — assigned manually to ${partner.name}`,
+                });
+
+                tasks.push(
+                    createNotification({
+                        recipientRole: "customer",
+                        recipientId: String(order.userId),
+                        title: "Order Out for Delivery",
+                        message: `Your order #${shortId} is out for delivery with ${partner.name}.`,
+                        type: "delivery",
+                        link: `/orders/${order._id}`,
+                    }),
+                    createNotification({
+                        recipientRole: "delivery",
+                        recipientId: partner._id.toString(),
+                        title: "New Delivery Assigned",
+                        message: `Order #${shortId} from ${pickupLocation.shopName} has been assigned to you for delivery.`,
+                        type: "delivery",
+                        link: "/delivery",
+                    })
+                );
+            } else {
+                // Automatic nearby broadcast mode
+                const parsedRadius = Number(nearbyRadiusKm);
+                const radiusKm =
+                    Number.isFinite(parsedRadius) && parsedRadius >= 1 && parsedRadius <= 100
+                        ? parsedRadius
+                        : 15;
+
+                order.status = "Out for Delivery";
+                order.deliveryMode = "auto";
+                order.deliveryPartner = null;
+                order.acceptedAt = null;
+                order.nearbyRadiusKm = radiusKm;
+                order.statusHistory.push({
+                    status: "Out for Delivery",
+                    timestamp: new Date().toISOString(),
+                    note: `Out for delivery — open to nearby delivery partners within ${radiusKm} km`,
+                });
+
+                tasks.push(
+                    createNotification({
+                        recipientRole: "customer",
+                        recipientId: String(order.userId),
+                        title: "Order Out for Delivery",
+                        message: `Your order #${shortId} is out for delivery. Finding a nearby delivery partner.`,
+                        type: "delivery",
+                        link: `/orders/${order._id}`,
+                    })
+                );
+
+                // Notify active delivery partners within radius
+                const activePartners = await DeliveryPartner.find({ isActive: true }).select(
+                    "_id location"
+                );
+                const nearbyPartners = activePartners.filter((p) => {
+                    const pLat = isValidCoord(p.location?.lat, p.location?.lng)
+                        ? p.location.lat
+                        : DEFAULT_PARTNER_LOCATION.lat;
+                    const pLng = isValidCoord(p.location?.lat, p.location?.lng)
+                        ? p.location.lng
+                        : DEFAULT_PARTNER_LOCATION.lng;
+                    const dist = calculateDistanceKm(
+                        pickupLocation.lat,
+                        pickupLocation.lng,
+                        pLat,
+                        pLng
+                    );
+                    return dist <= radiusKm;
+                });
+
+                if (nearbyPartners.length > 0) {
+                    for (const partner of nearbyPartners) {
+                        tasks.push(
+                            createNotification({
+                                recipientRole: "delivery",
+                                recipientId: partner._id.toString(),
+                                title: "Nearby Order Ready for Pickup",
+                                message: `Order #${shortId} from ${pickupLocation.shopName} is available nearby. Tap to view map & accept.`,
+                                type: "delivery",
+                                link: "/delivery",
+                            })
+                        );
+                    }
+                } else {
+                    tasks.push(
+                        createNotification({
+                            recipientRole: "delivery",
+                            recipientId: "broadcast",
+                            title: "Nearby Order Ready for Pickup",
+                            message: `Order #${shortId} from ${pickupLocation.shopName} is ready for delivery.`,
+                            type: "delivery",
+                            link: "/delivery",
+                        })
+                    );
+                }
+            }
+        }
+
+        await order.save();
+        await Promise.all(tasks);
+
+        const populatedOrder = await Order.findById(order._id)
+            .populate("items.product address")
+            .populate("userId", "name email phone")
+            .populate("deliveryPartner", "name email phone vehicleType location isActive");
+
+        res.json({
+            success: true,
+            message:
+                status === "Packed"
+                    ? "Order marked as Packed and customer notified"
+                    : status === "Cancelled"
+                      ? "Order cancelled and customer notified"
+                      : order.deliveryMode === "manual"
+                        ? "Order dispatched to selected delivery partner"
+                        : "Order dispatched to nearby delivery partners",
+            order: populatedOrder,
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
         res.json({ success: false, message });
     }
 };

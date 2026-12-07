@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { v2 as cloudinary } from "cloudinary";
 import Product from "../models/Product.js";
+import { createNotification } from "./notificationController.js";
 
 // Add Product : /api/product/add
 export const addProduct = async (req: Request, res: Response): Promise<void> => {
@@ -163,7 +164,17 @@ export const changeStock = async (req: Request, res: Response): Promise<void> =>
             }
         }
 
-        await Product.findByIdAndUpdate(id, updateData);
+        const updated = await Product.findByIdAndUpdate(id, updateData, { new: true });
+        if (updated && (!updated.inStock || updated.stock <= 0)) {
+            await createNotification({
+                recipientRole: "seller",
+                recipientId: "broadcast",
+                title: "Product Out of Stock",
+                message: `${updated.name} is now marked out of stock.`,
+                type: "product",
+                link: "/seller/products",
+            });
+        }
         res.json({ success: true, message: 'Stock Updated' });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Something went wrong';

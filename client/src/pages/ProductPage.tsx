@@ -4,11 +4,13 @@ import {
     ArrowLeftIcon,
     ArrowRightIcon,
     CheckIcon,
+    EditIcon,
     HomeIcon,
     MinusIcon,
     PlusIcon,
     ShoppingCartIcon,
     StarIcon,
+    StoreIcon,
 } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 import ProductCard from "../components/ProductCard";
@@ -17,7 +19,7 @@ import DummyReviewsSection from "../assets/DummyReviewsSection";
 const ProductPage = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { user, currency, products, categories, addToCart } = useAppContext();
+    const { user, isSeller, currency, products, categories, addToCart } = useAppContext();
 
     const product = useMemo(() => products.find((p) => p._id === id), [products, id]);
     const [quantity, setQuantity] = useState(1);
@@ -163,8 +165,8 @@ const ProductPage = () => {
                             : "Out of Stock"}
                     </p>
 
-                    {/* Quantity Stepper + Add to Cart */}
-                    {user && (
+                    {/* Quantity Stepper + Add to Cart (Customer) or Seller Preview Actions */}
+                    {user ? (
                         <div className="flex items-center gap-3 mt-6">
                             <div className="flex items-center border border-app-border rounded-lg overflow-hidden bg-white">
                                 <button
@@ -198,6 +200,25 @@ const ProductPage = () => {
                                 Add to Cart
                             </button>
                         </div>
+                    ) : (
+                        isSeller && (
+                            <div className="flex flex-wrap items-center gap-3 mt-6">
+                                <Link
+                                    to={`/seller/products/${product._id}/edit`}
+                                    className="inline-flex items-center gap-2 py-2.5 px-5 rounded-lg bg-app-green hover:bg-app-green-light text-white text-sm font-semibold transition-colors"
+                                >
+                                    <EditIcon className="size-4" />
+                                    Edit Product
+                                </Link>
+                                <Link
+                                    to="/seller"
+                                    className="inline-flex items-center gap-2 py-2.5 px-4 rounded-lg border border-app-border hover:border-app-green text-app-green text-sm font-medium transition-colors"
+                                >
+                                    <StoreIcon className="size-4" />
+                                    Seller Panel
+                                </Link>
+                            </div>
+                        )
                     )}
                 </div>
             </div>

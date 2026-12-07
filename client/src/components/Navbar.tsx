@@ -1,9 +1,12 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+    BarChart3Icon,
     BikeIcon,
     SearchIcon,
     ShoppingCartIcon,
+    ShieldCheckIcon,
+    StoreIcon,
     MenuIcon,
     XIcon,
     TruckIcon,
@@ -14,6 +17,7 @@ import {
     ChevronDownIcon,
 } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
+import NotificationBell from "./NotificationBell";
 
 const navLinks = [
     { label: "Home", to: "/" },
@@ -23,8 +27,22 @@ const navLinks = [
 ];
 
 const Navbar = () => {
-    const { user, logoutUser, cartCount, setCartOpen, searchQuery, setSearchQuery } =
-        useAppContext();
+    const {
+        user,
+        logoutUser,
+        isSeller,
+        seller,
+        logoutSeller,
+        isDelivery,
+        deliveryPartner,
+        logoutDelivery,
+        isAdmin,
+        logoutAdmin,
+        cartCount,
+        setCartOpen,
+        searchQuery,
+        setSearchQuery,
+    } = useAppContext();
     const [showBanner, setShowBanner] = useState(true);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -36,6 +54,14 @@ const Navbar = () => {
         pathname.startsWith("/seller") ||
         pathname.startsWith("/delivery");
     const showCart = Boolean(user) && !isPanelRoute;
+    const isSellerSession = !user && isSeller;
+    const isDeliverySession = !user && !isSeller && isDelivery;
+    const isAdminSession = !user && !isSeller && !isDelivery && isAdmin;
+    const sellerDisplayName = seller?.name || "Seller";
+    const sellerDisplayShop = seller?.shopName || "KisanKo Seller";
+    const sellerDisplayEmail = seller?.email || "";
+    const deliveryDisplayName = deliveryPartner?.name || "Delivery Partner";
+    const deliveryDisplayEmail = deliveryPartner?.email || "";
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
@@ -60,29 +86,45 @@ const Navbar = () => {
 
     return (
         <header className="sticky top-0 z-40">
-            {/* Top Announcement Banner */}
-            {showBanner && (
-                <div className="bg-app-green text-white text-xs py-2.5 px-10 relative">
-                    <div className="max-w-7xl mx-auto flex items-center justify-center gap-3 flex-wrap text-center">
-                        <span className="inline-flex items-center gap-1.5 font-medium">
-                            <TruckIcon className="size-3.5 text-app-orange shrink-0" />
-                            Free delivery on orders above NPR 500
-                        </span>
-                        <span className="hidden sm:inline text-white/30">|</span>
-                        <span className="hidden sm:inline-flex items-center gap-1.5 font-medium">
-                            <ZapIcon className="size-3.5 text-app-orange shrink-0" />
-                            Farm-fresh produce delivered daily
+            {/* Seller Storefront Preview Bar */}
+            {isSellerSession && !isPanelRoute ? (
+                <div className="bg-app-green text-white text-xs py-2 px-4 sm:px-6 lg:px-8">
+                    <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 flex-wrap">
+                        <span className="inline-flex items-center gap-2 font-medium">
+                            <StoreIcon className="size-3.5 text-app-orange shrink-0" />
+                            <span>
+                                Viewing storefront as{" "}
+                                <strong className="font-semibold">Seller</strong>
+                                {seller?.shopName ? ` · ${seller.shopName}` : ""}
+                            </span>
                         </span>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => setShowBanner(false)}
-                        aria-label="Close announcement"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-white/70 hover:text-white transition-colors"
-                    >
-                        <XIcon className="size-3.5" />
-                    </button>
                 </div>
+            ) : (
+                /* Top Announcement Banner */
+                showBanner && (
+                    <div className="bg-app-green text-white text-xs py-2.5 px-10 relative">
+                        <div className="max-w-7xl mx-auto flex items-center justify-center gap-3 flex-wrap text-center">
+                            <span className="inline-flex items-center gap-1.5 font-medium">
+                                <TruckIcon className="size-3.5 text-app-orange shrink-0" />
+                                Free delivery on orders above NPR 500
+                            </span>
+                            <span className="hidden sm:inline text-white/30">|</span>
+                            <span className="hidden sm:inline-flex items-center gap-1.5 font-medium">
+                                <ZapIcon className="size-3.5 text-app-orange shrink-0" />
+                                Farm-fresh produce delivered daily
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setShowBanner(false)}
+                            aria-label="Close announcement"
+                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-white/70 hover:text-white transition-colors"
+                        >
+                            <XIcon className="size-3.5" />
+                        </button>
+                    </div>
+                )
             )}
 
             {/* Main Navigation Bar */}
@@ -130,8 +172,8 @@ const Navbar = () => {
                         </form>
                     </div>
 
-                    {/* Right Actions: Cart & User */}
-                    <div className="flex items-center gap-4 shrink-0">
+                    {/* Right Actions: Cart, Notifications & User */}
+                    <div className="flex items-center gap-3 sm:gap-4 shrink-0">
                         {/* Cart Icon Button */}
                         {showCart && (
                             <button
@@ -149,7 +191,12 @@ const Navbar = () => {
                             </button>
                         )}
 
-                        {/* User Profile Avatar / Sign In */}
+                        {/* Role Notifications Bell */}
+                        {user && !isPanelRoute && <NotificationBell role="customer" />}
+                        {isSellerSession && <NotificationBell role="seller" />}
+                        {isDeliverySession && <NotificationBell role="delivery" />}
+
+                        {/* Profile Avatar / Sign In */}
                         {user ? (
                             <div className="relative" ref={profileRef}>
                                 <button
@@ -200,6 +247,191 @@ const Navbar = () => {
                                             onClick={() => {
                                                 logoutUser();
                                                 setProfileMenuOpen(false);
+                                            }}
+                                            className="w-full dropdown-link text-app-error hover:bg-red-50 hover:text-app-error"
+                                        >
+                                            <LogOutIcon className="size-4" />
+                                            Sign Out
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ) : isSellerSession ? (
+                            <div className="relative" ref={profileRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setProfileMenuOpen((prev) => !prev)}
+                                    className="flex items-center gap-1.5"
+                                    aria-label="Seller account menu"
+                                >
+                                    <div className="size-8 rounded-md bg-app-green text-white text-xs font-semibold flex-center">
+                                        {sellerDisplayName.charAt(0).toUpperCase()}
+                                    </div>
+                                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-app-cream text-app-green text-[11px] font-semibold">
+                                        Seller
+                                    </span>
+                                    <ChevronDownIcon
+                                        className={`size-3.5 text-app-text-light transition-transform ${
+                                            profileMenuOpen ? "rotate-180" : ""
+                                        }`}
+                                    />
+                                </button>
+
+                                {profileMenuOpen && (
+                                    <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-app-border py-1.5 z-50 animate-fade-in">
+                                        <div className="px-4 py-2.5 border-b border-app-border">
+                                            <p className="text-sm font-semibold text-app-text truncate">
+                                                {sellerDisplayName}
+                                            </p>
+                                            <p className="text-[11px] font-medium text-app-green/80 truncate">
+                                                {sellerDisplayShop}
+                                            </p>
+                                            {sellerDisplayEmail && (
+                                                <p className="text-xs text-app-text-light truncate mt-0.5">
+                                                    {sellerDisplayEmail}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Link
+                                            to="/seller"
+                                            onClick={() => setProfileMenuOpen(false)}
+                                            className="dropdown-link"
+                                        >
+                                            <BarChart3Icon className="size-4" />
+                                            Seller Dashboard
+                                        </Link>
+                                        <Link
+                                            to="/seller/account"
+                                            onClick={() => setProfileMenuOpen(false)}
+                                            className="dropdown-link"
+                                        >
+                                            <SettingsIcon className="size-4" />
+                                            Account Settings
+                                        </Link>
+                                        <div className="border-t border-app-border my-1" />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setProfileMenuOpen(false);
+                                                logoutSeller();
+                                            }}
+                                            className="w-full dropdown-link text-app-error hover:bg-red-50 hover:text-app-error"
+                                        >
+                                            <LogOutIcon className="size-4" />
+                                            Sign Out
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ) : isDeliverySession ? (
+                            <div className="relative" ref={profileRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setProfileMenuOpen((prev) => !prev)}
+                                    className="flex items-center gap-1.5"
+                                    aria-label="Delivery account menu"
+                                >
+                                    <div className="size-8 rounded-md bg-app-green text-white text-xs font-semibold flex-center">
+                                        {deliveryDisplayName.charAt(0).toUpperCase()}
+                                    </div>
+                                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-app-cream text-app-green text-[11px] font-semibold">
+                                        Delivery
+                                    </span>
+                                    <ChevronDownIcon
+                                        className={`size-3.5 text-app-text-light transition-transform ${
+                                            profileMenuOpen ? "rotate-180" : ""
+                                        }`}
+                                    />
+                                </button>
+
+                                {profileMenuOpen && (
+                                    <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-app-border py-1.5 z-50 animate-fade-in">
+                                        <div className="px-4 py-2.5 border-b border-app-border">
+                                            <p className="text-sm font-semibold text-app-text truncate">
+                                                {deliveryDisplayName}
+                                            </p>
+                                            {deliveryDisplayEmail && (
+                                                <p className="text-xs text-app-text-light truncate mt-0.5">
+                                                    {deliveryDisplayEmail}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Link
+                                            to="/delivery"
+                                            onClick={() => setProfileMenuOpen(false)}
+                                            className="dropdown-link"
+                                        >
+                                            <TruckIcon className="size-4" />
+                                            Delivery Panel
+                                        </Link>
+                                        <Link
+                                            to="/delivery/account"
+                                            onClick={() => setProfileMenuOpen(false)}
+                                            className="dropdown-link"
+                                        >
+                                            <SettingsIcon className="size-4" />
+                                            Account Settings
+                                        </Link>
+                                        <div className="border-t border-app-border my-1" />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setProfileMenuOpen(false);
+                                                logoutDelivery();
+                                            }}
+                                            className="w-full dropdown-link text-app-error hover:bg-red-50 hover:text-app-error"
+                                        >
+                                            <LogOutIcon className="size-4" />
+                                            Sign Out
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ) : isAdminSession ? (
+                            <div className="relative" ref={profileRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setProfileMenuOpen((prev) => !prev)}
+                                    className="flex items-center gap-1.5"
+                                    aria-label="Admin account menu"
+                                >
+                                    <div className="size-8 rounded-md bg-app-green text-white text-xs font-semibold flex-center">
+                                        <ShieldCheckIcon className="size-4" />
+                                    </div>
+                                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-app-cream text-app-green text-[11px] font-semibold">
+                                        Admin
+                                    </span>
+                                    <ChevronDownIcon
+                                        className={`size-3.5 text-app-text-light transition-transform ${
+                                            profileMenuOpen ? "rotate-180" : ""
+                                        }`}
+                                    />
+                                </button>
+
+                                {profileMenuOpen && (
+                                    <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-lg border border-app-border py-1.5 z-50 animate-fade-in">
+                                        <div className="px-4 py-2.5 border-b border-app-border">
+                                            <p className="text-sm font-semibold text-app-text">
+                                                Administrator
+                                            </p>
+                                            <p className="text-xs text-app-text-light">
+                                                KisanKo Admin Panel
+                                            </p>
+                                        </div>
+                                        <Link
+                                            to="/admin"
+                                            onClick={() => setProfileMenuOpen(false)}
+                                            className="dropdown-link"
+                                        >
+                                            <ShieldCheckIcon className="size-4" />
+                                            Admin Dashboard
+                                        </Link>
+                                        <div className="border-t border-app-border my-1" />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setProfileMenuOpen(false);
+                                                logoutAdmin();
                                             }}
                                             className="w-full dropdown-link text-app-error hover:bg-red-50 hover:text-app-error"
                                         >
@@ -282,6 +514,65 @@ const Navbar = () => {
                                         My Orders
                                     </Link>
                                 </>
+                            )}
+                            {isSellerSession && (
+                                <>
+                                    <Link
+                                        to="/seller"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-3 py-2 rounded-lg text-sm font-medium text-app-green hover:bg-app-cream"
+                                    >
+                                        Seller Dashboard
+                                    </Link>
+                                    <Link
+                                        to="/seller/products"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
+                                    >
+                                        Manage Products
+                                    </Link>
+                                    <Link
+                                        to="/seller/orders"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
+                                    >
+                                        Manage Orders
+                                    </Link>
+                                    <Link
+                                        to="/seller/account"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
+                                    >
+                                        Seller Account Settings
+                                    </Link>
+                                </>
+                            )}
+                            {isDeliverySession && (
+                                <>
+                                    <Link
+                                        to="/delivery"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-3 py-2 rounded-lg text-sm font-medium text-app-green hover:bg-app-cream"
+                                    >
+                                        Delivery Panel
+                                    </Link>
+                                    <Link
+                                        to="/delivery/account"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
+                                    >
+                                        Account Settings
+                                    </Link>
+                                </>
+                            )}
+                            {isAdminSession && (
+                                <Link
+                                    to="/admin"
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className="px-3 py-2 rounded-lg text-sm font-medium text-app-green hover:bg-app-cream"
+                                >
+                                    Admin Dashboard
+                                </Link>
                             )}
                         </div>
                     </div>

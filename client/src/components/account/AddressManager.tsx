@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     BriefcaseIcon,
     CheckCircle2Icon,
     CrosshairIcon,
     HomeIcon,
+    Loader2Icon,
     MapPinIcon,
     PencilIcon,
     PlusIcon,
@@ -37,6 +38,103 @@ const EMPTY_FORM: AddressInput = {
     lng: DEFAULT_COORDS.lng,
 };
 
+interface NominatimAddress {
+    house_number?: string;
+    road?: string;
+    pedestrian?: string;
+    footway?: string;
+    path?: string;
+    neighbourhood?: string;
+    suburb?: string;
+    quarter?: string;
+    residential?: string;
+    hamlet?: string;
+    village?: string;
+    city_district?: string;
+    city?: string;
+    town?: string;
+    municipality?: string;
+    county?: string;
+    state_district?: string;
+    state?: string;
+    province?: string;
+    region?: string;
+    postcode?: string;
+}
+
+interface NominatimReverseResponse {
+    name?: string;
+    display_name?: string;
+    address?: NominatimAddress;
+    error?: string;
+}
+
+function parseReverseGeocode(data: NominatimReverseResponse) {
+    const addr = data.address ?? {};
+
+    const city =
+        addr.city ||
+        addr.town ||
+        addr.municipality ||
+        addr.village ||
+        addr.county ||
+        addr.state_district ||
+        "";
+
+    const state = addr.state || addr.province || addr.region || "";
+    const zip = addr.postcode || "";
+
+    const roadPart = [
+        addr.house_number,
+        addr.road || addr.pedestrian || addr.footway || addr.path,
+    ]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+
+    const areaPart =
+        addr.neighbourhood ||
+        addr.suburb ||
+        addr.quarter ||
+        addr.residential ||
+        addr.hamlet ||
+        addr.city_district ||
+        "";
+
+    const streetParts: string[] = [];
+    const pushUnique = (val?: string) => {
+        const trimmed = val?.trim();
+        if (!trimmed) return;
+        const lower = trimmed.toLowerCase();
+        if (lower === city.toLowerCase() || lower === state.toLowerCase()) return;
+        if (streetParts.some((p) => p.toLowerCase() === lower)) return;
+        streetParts.push(trimmed);
+    };
+
+    if (data.name && !roadPart) {
+        pushUnique(data.name);
+    }
+    pushUnique(roadPart);
+    pushUnique(areaPart);
+
+    let street = streetParts.join(", ");
+    if (!street && data.display_name) {
+        street = data.display_name
+            .split(",")
+            .map((part) => part.trim())
+            .filter(Boolean)
+            .slice(0, 2)
+            .join(", ");
+    }
+
+    return {
+        address: street,
+        city,
+        state,
+        zip,
+    };
+}
+
 function LocationClickHandler({
     onPick,
 }: {
@@ -52,7 +150,9 @@ function LocationClickHandler({
 
 function RecenterMap({ lat, lng }: { lat: number; lng: number }) {
     const map = useMap();
-    map.setView([lat, lng], map.getZoom());
+    useEffect(() => {
+        map.setView([lat, lng], map.getZoom());
+    }, [lat, lng, map]);
     return null;
 }
 
@@ -69,16 +169,28 @@ const AddressManager = () => {
     const [editingId, setEditingId] = useState<string | null>(null);
     const [form, setForm] = useState<AddressInput>(EMPTY_FORM);
     const [locating, setLocating] = useState(false);
+    const [resolvingAddress, setResolvingAddress] = useState(false);
     const [saving, setSaving] = useState(false);
     const [busyId, setBusyId] = useState<string | null>(null);
+    const geocodeAbortRef = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        return () => {
+            geocodeAbortRef.current?.abort();
+        };
+    }, []);
 
     const openAddForm = () => {
+        geocodeAbortRef.current?.abort();
+        setResolvingAddress(false);
         setEditingId(null);
         setForm({ ...EMPTY_FORM, isDefault: addresses.length === 0 });
         setShowForm(true);
     };
 
     const openEditForm = (addr: Address) => {
+        geocodeAbortRef.current?.abort();
+        setResolvingAddress(false);
         setEditingId(addr._id);
         setForm({
             label: addr.label,
@@ -94,8 +206,76 @@ const AddressManager = () => {
     };
 
     const closeForm = () => {
+        geocodeAbortRef.current?.abort();
+        setResolvingAddress(false);
         setShowForm(false);
         setEditingId(null);
+    };
+
+    const handleMapPick = async (lat: number, lng: number) => {
+        const roundedLat = Number(lat.toFixed(5));
+        const roundedLng = Number(lng.toFixed(5));
+
+        setForm((prev) => ({
+            ...prev,
+            lat: roundedLat,
+            lng: roundedLng,
+        }));
+
+        geocodeAbortRef.current?.abort();
+        const controller = new AbortController();
+        geocodeAbortRef.current = controller;
+        setResolvingAddress(true);
+
+        try {
+            const response = await fetch(
+                `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${roundedLat}&lon=${roundedLng}&addressdetails=1`,
+                {
+                    headers: {
+                        Accept: "application/json",
+                        "Accept-Language": "en",
+                    },
+                    signal: controller.signal,
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(`Reverse geocoding failed with status ${response.status}`);
+            }
+
+            const data: NominatimReverseResponse = await response.json();
+            if (data.error) {
+                throw new Error(data.error);
+            }
+
+            const resolved = parseReverseGeocode(data);
+            if (resolved.address || resolved.city || resolved.state || resolved.zip) {
+                setForm((prev) => {
+                    const cityChanged =
+                        Boolean(resolved.city) &&
+                        resolved.city.toLowerCase() !== prev.city.trim().toLowerCase();
+                    return {
+                        ...prev,
+                        address: resolved.address || prev.address,
+                        city: resolved.city || prev.city,
+                        state: resolved.state || prev.state,
+                        zip: resolved.zip || (cityChanged ? "" : prev.zip),
+                    };
+                });
+                toast.success("Address filled from map location", { id: "map-geocode" });
+            }
+        } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") {
+                return;
+            }
+            toast.error("Could not auto-fill address for this pin. Please enter manually.", {
+                id: "map-geocode",
+            });
+        } finally {
+            if (geocodeAbortRef.current === controller) {
+                setResolvingAddress(false);
+            }
+        }
     };
 
     const handleLocateMe = () => {
@@ -106,16 +286,11 @@ const AddressManager = () => {
         setLocating(true);
         navigator.geolocation.getCurrentPosition(
             (pos) => {
-                setForm((prev) => ({
-                    ...prev,
-                    lat: Number(pos.coords.latitude.toFixed(5)),
-                    lng: Number(pos.coords.longitude.toFixed(5)),
-                }));
-                toast.success("Pinned your current location");
                 setLocating(false);
+                void handleMapPick(pos.coords.latitude, pos.coords.longitude);
             },
             () => {
-                toast.error("Unable to access location. You can click directly on the map.");
+                toast.error("Unable to access location. You can pin directly on the map.");
                 setLocating(false);
             }
         );
@@ -327,7 +502,7 @@ const AddressManager = () => {
                         <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-semibold text-app-text">
-                                    Pin Delivery Location (click map)
+                                    Pin Delivery Location
                                 </span>
                                 <button
                                     type="button"
@@ -352,20 +527,39 @@ const AddressManager = () => {
                                     />
                                     <RecenterMap lat={form.lat} lng={form.lng} />
                                     <LocationClickHandler
-                                        onPick={(lat, lng) =>
-                                            setForm((prev) => ({ ...prev, lat, lng }))
-                                        }
+                                        onPick={(lat, lng) => {
+                                            void handleMapPick(lat, lng);
+                                        }}
                                     />
-                                    <Marker position={[form.lat, form.lng]} icon={pinIcon} />
+                                    <Marker
+                                        position={[form.lat, form.lng]}
+                                        icon={pinIcon}
+                                        draggable
+                                        eventHandlers={{
+                                            dragend: (event) => {
+                                                const marker = event.target as L.Marker;
+                                                const pos = marker.getLatLng();
+                                                void handleMapPick(pos.lat, pos.lng);
+                                            },
+                                        }}
+                                    />
                                 </MapContainer>
                             </div>
 
-                            <p className="text-[11px] text-app-text-light">
-                                Selected coordinates:{" "}
-                                <span className="font-mono text-app-text">
-                                    {form.lat}, {form.lng}
-                                </span>
-                            </p>
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-app-text-light">
+                                <p>
+                                    Selected coordinates:{" "}
+                                    <span className="font-mono text-app-text">
+                                        {form.lat}, {form.lng}
+                                    </span>
+                                </p>
+                                {resolvingAddress && (
+                                    <span className="inline-flex items-center gap-1 text-app-green font-medium">
+                                        <Loader2Icon className="size-3 animate-spin" />
+                                        Updating address...
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     </form>
                 </div>

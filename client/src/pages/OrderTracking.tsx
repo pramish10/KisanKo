@@ -12,16 +12,18 @@ import {
     RefreshCwIcon,
     RotateCcwIcon,
     TruckIcon,
-    UserCheckIcon,
     XCircleIcon,
     XIcon,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
-import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useAppContext } from "../context/AppContext";
-import { iconsForLeafpad, statusColors } from "../assets/assets";
+import { statusColors } from "../assets/assets";
+import { triggerNotificationsRefresh } from "../utils/notifications";
+import { customerMapIcon, riderMapIcon, sellerMapIcon } from "../utils/mapIcons";
+import MapBoundsHelper from "../components/MapBoundsHelper";
+import Loading from "../components/Loading";
 
 const CANCEL_REASONS = [
     "Changed my mind",
@@ -32,25 +34,11 @@ const CANCEL_REASONS = [
 ];
 
 const PROGRESS_STEPS = [
-    { key: "Placed", label: "Placed", icon: ClockIcon },
-    { key: "Confirmed", label: "Confirmed", icon: CheckIcon },
-    { key: "Assigned", label: "Assigned", icon: UserCheckIcon },
-    { key: "Packed", label: "Packed", icon: PackageIcon },
+    { key: "Placed", label: "Order Placed", icon: ClockIcon },
+    { key: "Packed", label: "Packed & Ready", icon: PackageIcon },
     { key: "Out for Delivery", label: "Out for Delivery", icon: TruckIcon },
     { key: "Delivered", label: "Delivered", icon: CheckIcon },
 ];
-
-const destinationIcon = L.icon({
-    iconUrl: iconsForLeafpad.destination,
-    iconSize: [32, 32],
-    iconAnchor: [16, 32],
-});
-
-const truckIcon = L.icon({
-    iconUrl: iconsForLeafpad.truck,
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-});
 
 const OrderTracking = () => {
     const { id } = useParams<{ id: string }>();
@@ -58,6 +46,8 @@ const OrderTracking = () => {
         axios,
         currency,
         user,
+        authLoading,
+        navigate,
         orders,
         products,
         fetchUserOrders,
@@ -72,10 +62,17 @@ const OrderTracking = () => {
     const [cancelling, setCancelling] = useState(false);
 
     useEffect(() => {
+        if (!authLoading && !user) {
+            navigate("/login", { replace: true });
+            return;
+        }
         if (user && orders.length === 0) {
             fetchUserOrders();
         }
-    }, [user, orders.length, fetchUserOrders]);
+    }, [authLoading, user, navigate, orders.length, fetchUserOrders]);
+
+    if (authLoading) return <Loading />;
+    if (!user) return null;
 
     const order = orders.find((o) => o._id === id);
 
@@ -139,6 +136,7 @@ const OrderTracking = () => {
             });
             if (data.success) {
                 await fetchUserOrders();
+                triggerNotificationsRefresh();
                 toast.success(data.message || "Order cancelled successfully");
                 setCancelModalOpen(false);
                 setCustomReason("");
@@ -187,10 +185,20 @@ const OrderTracking = () => {
         order.shippingAddress.lng,
     ];
     const isActiveDelivery = order.status !== "Delivered" && order.status !== "Cancelled";
-    const riderCoords: [number, number] = [
-        order.shippingAddress.lat + 0.008,
-        order.shippingAddress.lng - 0.009,
-    ];
+    const pickupCoords: [number, number] | null =
+        order.pickupLocation?.lat && order.pickupLocation?.lng
+            ? [order.pickupLocation.lat, order.pickupLocation.lng]
+            : null;
+    const riderCoords: [number, number] | null =
+        order.liveLocation?.lat && order.liveLocation?.lng
+            ? [order.liveLocation.lat, order.liveLocation.lng]
+            : order.deliveryPartner?.location?.lat && order.deliveryPartner?.location?.lng
+              ? [order.deliveryPartner.location.lat, order.deliveryPartner.location.lng]
+              : null;
+
+    const mapPoints: [number, number][] = [destCoords];
+    if (pickupCoords) mapPoints.push(pickupCoords);
+    if (isActiveDelivery && order.deliveryPartner && riderCoords) mapPoints.push(riderCoords);
 
     return (
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16 animate-fade-in">
@@ -284,7 +292,12 @@ const OrderTracking = () => {
                                 attribution="&copy; OpenStreetMap contributors"
                                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                             />
-                            <Marker position={destCoords} icon={destinationIcon}>
+                            <MapBoundsHelper points={mapPoints} />
+
+                            <Marker
+                                position={destCoords}
+                                icon={customerMapIcon(order.shippingAddress.label || "Destination")}
+                            >
                                 <Popup>
                                     <strong>{order.shippingAddress.label}</strong>
                                     <br />
@@ -292,9 +305,25 @@ const OrderTracking = () => {
                                 </Popup>
                             </Marker>
 
-                            {isActiveDelivery && order.deliveryPartner && (
+                            {pickupCoords && order.pickupLocation && (
+                                <Marker
+                                    position={pickupCoords}
+                                    icon={sellerMapIcon(order.pickupLocation.shopName)}
+                                >
+                                    <Popup>
+                                        <strong>{order.pickupLocation.shopName}</strong>
+                                        <br />
+                                        {order.pickupLocation.address}
+                                    </Popup>
+                                </Marker>
+                            )}
+
+                            {isActiveDelivery && order.deliveryPartner && riderCoords && (
                                 <>
-                                    <Marker position={riderCoords} icon={truckIcon}>
+                                    <Marker
+                                        position={riderCoords}
+                                        icon={riderMapIcon(order.deliveryPartner.name, true)}
+                                    >
                                         <Popup>
                                             <strong>{order.deliveryPartner.name}</strong>
                                             <br />
@@ -381,7 +410,7 @@ const OrderTracking = () => {
                     </div>
 
                     {/* Delivery Partner Card */}
-                    {order.deliveryPartner && (
+                    {order.deliveryPartner ? (
                         <div className="bg-white rounded-xl border border-app-border p-4 flex items-center justify-between gap-4">
                             <div className="flex items-center gap-3">
                                 <div className="size-10 rounded-lg bg-app-green text-white font-bold text-sm flex-center">
@@ -391,20 +420,36 @@ const OrderTracking = () => {
                                     <p className="text-sm font-bold text-app-green">
                                         {order.deliveryPartner.name}
                                     </p>
-                                    <p className="text-xs text-app-text-light">
-                                        • Delivery Partner
+                                    <p className="text-xs text-app-text-light capitalize">
+                                        • {order.deliveryPartner.vehicleType || "Bike"} Delivery Partner
                                     </p>
                                 </div>
                             </div>
-                            <a
-                                href={`tel:${order.deliveryPartner.phone}`}
-                                aria-label="Call delivery partner"
-                                className="size-9 rounded-lg bg-app-cream hover:bg-app-green hover:text-white text-app-green flex-center transition-colors"
-                            >
-                                <PhoneIcon className="size-4" />
-                            </a>
+                            {order.deliveryPartner.phone && (
+                                <a
+                                    href={`tel:${order.deliveryPartner.phone}`}
+                                    aria-label="Call delivery partner"
+                                    className="size-9 rounded-lg bg-app-cream hover:bg-app-green hover:text-white text-app-green flex-center transition-colors"
+                                >
+                                    <PhoneIcon className="size-4" />
+                                </a>
+                            )}
                         </div>
-                    )}
+                    ) : order.status === "Out for Delivery" && order.deliveryMode === "auto" ? (
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center gap-3">
+                            <div className="size-9 rounded-lg bg-amber-100 text-amber-700 flex-center shrink-0">
+                                <TruckIcon className="size-4 animate-pulse" />
+                            </div>
+                            <div>
+                                <p className="text-sm font-bold text-amber-900">
+                                    Finding Nearby Delivery Partner
+                                </p>
+                                <p className="text-xs text-amber-800/80 mt-0.5">
+                                    Your order is packed and broadcast to nearby delivery partners. You&apos;ll be notified as soon as a rider accepts.
+                                </p>
+                            </div>
+                        </div>
+                    ) : null}
                 </div>
 
                 {/* Right Column: Order Actions, Delivery Address & Items Summary */}

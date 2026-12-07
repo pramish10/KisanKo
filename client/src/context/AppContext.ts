@@ -1,7 +1,16 @@
 import { createContext, useContext } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import type { AxiosStatic } from "axios";
-import type { Address, CartItem, Category, Order, Product, User } from "../types";
+import type {
+    Address,
+    CartItem,
+    Category,
+    DeliveryPartner,
+    Order,
+    Product,
+    Seller,
+    User,
+} from "../types";
 
 export type AddressInput = Omit<Address, "_id">;
 
@@ -13,8 +22,28 @@ export interface RawPopulatedOrderItem {
 export interface RawBackendOrder {
     _id: string;
     userId: string | { _id: string; name: string; email: string; phone?: string };
+    sellerId?: string;
     items: RawPopulatedOrderItem[];
     address?: Partial<Address> | string;
+    pickupLocation?: {
+        sellerName?: string;
+        shopName?: string;
+        address?: string;
+        phone?: string;
+        lat?: number;
+        lng?: number;
+    };
+    liveLocation?: {
+        lat?: number;
+        lng?: number;
+        updatedAt?: string;
+    };
+    deliveryPartner?: DeliveryPartner | string | null;
+    deliveryMode?: "" | "manual" | "auto";
+    nearbyRadiusKm?: number;
+    acceptedAt?: string | null;
+    distanceToPickupKm?: number;
+    pickupToCustomerKm?: number;
     paymentType?: string;
     subtotal?: number;
     deliveryFee?: number;
@@ -34,10 +63,15 @@ export const normalizeBackendOrder = (raw: RawBackendOrder): Order => {
     const subtotal = Number(raw.subtotal ?? total);
     const deliveryFee = Number(raw.deliveryFee ?? 0);
     const tax = Number(raw.tax ?? 0);
+    const partnerObj =
+        typeof raw.deliveryPartner === "object" && raw.deliveryPartner !== null
+            ? raw.deliveryPartner
+            : null;
 
     return {
         _id: raw._id,
         user: raw.userId,
+        sellerId: raw.sellerId || "",
         items: (raw.items || []).map((entry) => {
             const prod =
                 typeof entry.product === "object" && entry.product !== null ? entry.product : null;
@@ -59,6 +93,24 @@ export const normalizeBackendOrder = (raw: RawBackendOrder): Order => {
             lat: Number(addr?.lat ?? 27.7172),
             lng: Number(addr?.lng ?? 85.324),
         },
+        pickupLocation: raw.pickupLocation
+            ? {
+                  sellerName: raw.pickupLocation.sellerName || "Seller",
+                  shopName: raw.pickupLocation.shopName || "KisanKo Store",
+                  address: raw.pickupLocation.address || "Lazimpat Road, Kathmandu 44600",
+                  phone: raw.pickupLocation.phone || "",
+                  lat: Number(raw.pickupLocation.lat ?? 27.7215),
+                  lng: Number(raw.pickupLocation.lng ?? 85.3208),
+              }
+            : undefined,
+        liveLocation:
+            raw.liveLocation && raw.liveLocation.lat && raw.liveLocation.lng
+                ? {
+                      lat: Number(raw.liveLocation.lat),
+                      lng: Number(raw.liveLocation.lng),
+                      updatedAt: raw.liveLocation.updatedAt || "",
+                  }
+                : undefined,
         paymentMethod: raw.paymentType === "Online" ? "online" : "cash",
         paymentType: raw.paymentType || "COD",
         subtotal,
@@ -67,26 +119,61 @@ export const normalizeBackendOrder = (raw: RawBackendOrder): Order => {
         amount: Number(raw.amount ?? total),
         total,
         status: raw.status || "Placed",
+        deliveryMode: raw.deliveryMode || "",
+        nearbyRadiusKm: Number(raw.nearbyRadiusKm ?? 15),
+        acceptedAt: raw.acceptedAt || null,
+        distanceToPickupKm:
+            typeof raw.distanceToPickupKm === "number" ? raw.distanceToPickupKm : undefined,
+        pickupToCustomerKm:
+            typeof raw.pickupToCustomerKm === "number" ? raw.pickupToCustomerKm : undefined,
         statusHistory: raw.statusHistory?.length
             ? raw.statusHistory
             : [{ status: raw.status || "Placed", timestamp: raw.createdAt, note: "Order placed" }],
-        deliveryPartner: null,
+        deliveryPartner: partnerObj,
         deliveryOtp: raw.deliveryOtp || "",
         isPaid: Boolean(raw.isPaid),
         createdAt: raw.createdAt,
     };
 };
 
+export type AuthRole = "user" | "seller" | "delivery" | "admin";
+
 export interface AppContextType {
     currency: string;
     navigate: NavigateFunction;
     axios: AxiosStatic;
+    authLoading: boolean;
+    clearOtherRoleSessions: (activeRole: AuthRole) => void;
     isSeller: boolean;
     setIsSeller: React.Dispatch<React.SetStateAction<boolean>>;
+    seller: Seller | null;
+    setSeller: React.Dispatch<React.SetStateAction<Seller | null>>;
+    fetchSeller: () => Promise<void>;
+    logoutSeller: () => Promise<void>;
+    updateSellerProfile: (input: {
+        name: string;
+        shopName: string;
+        email: string;
+        phone: string;
+        location?: { address: string; lat: number; lng: number };
+    }) => Promise<boolean>;
+    changeSellerPassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
     isDelivery: boolean;
     setIsDelivery: React.Dispatch<React.SetStateAction<boolean>>;
+    deliveryPartner: DeliveryPartner | null;
+    setDeliveryPartner: React.Dispatch<React.SetStateAction<DeliveryPartner | null>>;
+    fetchDeliveryPartner: () => Promise<void>;
+    logoutDelivery: () => Promise<void>;
+    updateDeliveryProfile: (input: {
+        name: string;
+        email: string;
+        phone: string;
+        vehicleType: "bike" | "scooter" | "car";
+    }) => Promise<boolean>;
+    changeDeliveryPassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
     isAdmin: boolean;
     setIsAdmin: React.Dispatch<React.SetStateAction<boolean>>;
+    logoutAdmin: () => Promise<void>;
     user: User | null;
     setUser: React.Dispatch<React.SetStateAction<User | null>>;
     fetchUser: () => Promise<void>;

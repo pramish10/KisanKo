@@ -7,12 +7,11 @@ import {
     TruckIcon,
     UsersIcon,
 } from "lucide-react";
-import toast from "react-hot-toast";
 import Navbar from "../../components/Navbar";
 import { useAppContext } from "../../context/AppContext";
 
 export default function AdminLayout() {
-    const { axios, navigate, setIsAdmin } = useAppContext();
+    const { logoutAdmin } = useAppContext();
 
     const adminLinks = [
         { to: "/admin", label: "Overview", icon: BarChart3Icon },
@@ -20,22 +19,6 @@ export default function AdminLayout() {
         { to: "/admin/sellers", label: "Sellers", icon: StoreIcon },
         { to: "/admin/delivery-partners", label: "Delivery Partners", icon: TruckIcon },
     ];
-
-    const logout = async () => {
-        try {
-            const { data } = await axios.get("/api/admin/logout");
-            if (data.success) {
-                toast.success(data.message);
-                setIsAdmin(false);
-                navigate("/");
-            } else {
-                toast.error(data.message);
-            }
-        } catch (error) {
-            const message = error instanceof Error ? error.message : "Something went wrong";
-            toast.error(message);
-        }
-    };
 
     return (
         <div className="h-screen overflow-hidden flex flex-col">
@@ -69,7 +52,7 @@ export default function AdminLayout() {
                         ))}
                         <button
                             type="button"
-                            onClick={logout}
+                            onClick={logoutAdmin}
                             className="flex items-center gap-3 p-2.5 rounded-md text-sm text-app-text-light hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer text-left"
                         >
                             <LogOutIcon className="size-4" /> Logout

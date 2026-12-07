@@ -6,17 +6,10 @@ import Seller from "../models/Seller.js";
 import DeliveryPartner from "../models/DeliveryPartner.js";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
-
-const isProduction = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+import { authCookieOptions as cookieOptions, clearOtherAuthCookies } from "../configs/authCookies.js";
 
 const cleanEnv = (value?: string): string =>
     (value || "").trim().replace(/^["']|["']$/g, "");
-
-const cookieOptions = {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: (isProduction ? "none" : "strict") as "none" | "strict",
-};
 
 // Login Admin : /api/admin/login
 export const adminLogin = async (req: Request, res: Response): Promise<void> => {
@@ -38,6 +31,7 @@ export const adminLogin = async (req: Request, res: Response): Promise<void> => 
                 { expiresIn: "7d" }
             );
 
+            clearOtherAuthCookies(res, "adminToken");
             res.cookie("adminToken", token, {
                 ...cookieOptions,
                 maxAge: 7 * 24 * 60 * 60 * 1000,
@@ -81,8 +75,16 @@ export const adminLogout = async (_req: Request, res: Response): Promise<void> =
 export const adminDashboard = async (_req: Request, res: Response): Promise<void> => {
     try {
         const validOrderFilter = { $or: [{ paymentType: "COD" }, { isPaid: true }] };
-        const hasEnvSeller = Boolean(cleanEnv(process.env.SELLER_EMAIL));
-        const hasEnvDelivery = Boolean(cleanEnv(process.env.DELIVERY_EMAIL));
+        const envSellerEmail = cleanEnv(process.env.SELLER_EMAIL).toLowerCase();
+        const envDeliveryEmail = cleanEnv(process.env.DELIVERY_EMAIL).toLowerCase();
+        const [envSellerInDb, envDeliveryInDb] = await Promise.all([
+            envSellerEmail ? Seller.exists({ email: envSellerEmail }) : Promise.resolve(null),
+            envDeliveryEmail
+                ? DeliveryPartner.exists({ email: envDeliveryEmail })
+                : Promise.resolve(null),
+        ]);
+        const hasEnvSeller = Boolean(envSellerEmail) && !envSellerInDb;
+        const hasEnvDelivery = Boolean(envDeliveryEmail) && !envDeliveryInDb;
 
         const [
             totalUsers,
@@ -222,10 +224,13 @@ export const getAllSellers = async (_req: Request, res: Response): Promise<void>
     try {
         const sellers = await Seller.find().select("-password").sort({ createdAt: -1 }).lean();
         const envSellerEmail = cleanEnv(process.env.SELLER_EMAIL);
+        const envSellerInDb = envSellerEmail
+            ? sellers.some((s) => s.email.toLowerCase() === envSellerEmail.toLowerCase())
+            : false;
 
         res.json({
             success: true,
-            defaultSellerEmail: envSellerEmail || null,
+            defaultSellerEmail: envSellerEmail && !envSellerInDb ? envSellerEmail : null,
             sellers,
         });
     } catch (error) {
@@ -349,10 +354,13 @@ export const getAllDeliveryPartners = async (_req: Request, res: Response): Prom
             .sort({ createdAt: -1 })
             .lean();
         const envDeliveryEmail = cleanEnv(process.env.DELIVERY_EMAIL);
+        const envDeliveryInDb = envDeliveryEmail
+            ? partners.some((p) => p.email.toLowerCase() === envDeliveryEmail.toLowerCase())
+            : false;
 
         res.json({
             success: true,
-            defaultDeliveryEmail: envDeliveryEmail || null,
+            defaultDeliveryEmail: envDeliveryEmail && !envDeliveryInDb ? envDeliveryEmail : null,
             partners,
         });
     } catch (error) {

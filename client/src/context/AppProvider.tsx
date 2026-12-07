@@ -3,12 +3,23 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { categoriesData } from "../assets/assets";
-import type { Address, CartItem, Category, Order, Product, User } from "../types";
+import type {
+    Address,
+    CartItem,
+    Category,
+    DeliveryPartner,
+    Order,
+    Product,
+    Seller,
+    User,
+} from "../types";
+import { triggerNotificationsRefresh } from "../utils/notifications";
 import {
     AppContext,
     normalizeBackendOrder,
     type AddressInput,
     type AppContextType,
+    type AuthRole,
 } from "./AppContext";
 
 axios.defaults.withCredentials = true;
@@ -21,9 +32,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const currency = "NPR ";
     const navigate = useNavigate();
     const [isSeller, setIsSeller] = useState<boolean>(false);
+    const [seller, setSeller] = useState<Seller | null>(null);
     const [isDelivery, setIsDelivery] = useState<boolean>(false);
+    const [deliveryPartner, setDeliveryPartner] = useState<DeliveryPartner | null>(null);
     const [isAdmin, setIsAdmin] = useState<boolean>(false);
     const [user, setUser] = useState<User | null>(null);
+    const [authLoading, setAuthLoading] = useState<boolean>(true);
     const [products, setProducts] = useState<Product[]>([]);
     const [categories] = useState<Category[]>(categoriesData);
     const [cartItems, setCartItems] = useState<Record<string, number>>({});
@@ -45,6 +59,40 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         } catch (error) {
             const message = error instanceof Error ? error.message : "Something went wrong";
             toast.error(message);
+        }
+    }, []);
+
+    // Fetch Seller Auth Status and Profile
+    const fetchSeller = useCallback(async () => {
+        try {
+            const { data } = await axios.get("/api/seller/is-auth");
+            if (data.success) {
+                setIsSeller(true);
+                setSeller(data.seller || null);
+            } else {
+                setIsSeller(false);
+                setSeller(null);
+            }
+        } catch {
+            setIsSeller(false);
+            setSeller(null);
+        }
+    }, []);
+
+    // Fetch Delivery Partner Auth Status and Profile
+    const fetchDeliveryPartner = useCallback(async () => {
+        try {
+            const { data } = await axios.get("/api/delivery/is-auth");
+            if (data.success) {
+                setIsDelivery(true);
+                setDeliveryPartner(data.partner || null);
+            } else {
+                setIsDelivery(false);
+                setDeliveryPartner(null);
+            }
+        } catch {
+            setIsDelivery(false);
+            setDeliveryPartner(null);
         }
     }, []);
 
@@ -91,42 +139,132 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         }
     }, []);
 
-    // Initial load: seller auth, user auth, products
+    const clearOtherRoleSessions = useCallback((activeRole: AuthRole) => {
+        if (activeRole !== "user") {
+            skipCartSyncRef.current = true;
+            setUser(null);
+            setCartItems({});
+            setCartOpen(false);
+            setAddresses([]);
+            setOrders([]);
+        }
+        if (activeRole !== "seller") {
+            setIsSeller(false);
+            setSeller(null);
+        }
+        if (activeRole !== "delivery") {
+            setIsDelivery(false);
+            setDeliveryPartner(null);
+        }
+        if (activeRole !== "admin") {
+            setIsAdmin(false);
+        }
+    }, []);
+
+    // Initial load: seller auth, delivery auth, admin auth, user auth, products
     useEffect(() => {
         const init = async () => {
+            let sellerAuth = false;
+            let sellerData: Seller | null = null;
+            let deliveryAuth = false;
+            let deliveryData: DeliveryPartner | null = null;
+            let adminAuth = false;
+            let userData: User | null = null;
+
             try {
                 const { data } = await axios.get("/api/seller/is-auth");
-                setIsSeller(Boolean(data.success));
+                if (data.success) {
+                    sellerAuth = true;
+                    sellerData = data.seller || null;
+                }
             } catch {
-                setIsSeller(false);
+                // not authenticated as seller
             }
 
             try {
                 const { data } = await axios.get("/api/delivery/is-auth");
-                setIsDelivery(Boolean(data.success));
+                if (data.success) {
+                    deliveryAuth = true;
+                    deliveryData = data.partner || null;
+                }
             } catch {
-                setIsDelivery(false);
+                // not authenticated as delivery partner
             }
 
             try {
                 const { data } = await axios.get("/api/admin/is-auth");
-                setIsAdmin(Boolean(data.success));
+                if (data.success) {
+                    adminAuth = true;
+                }
             } catch {
-                setIsAdmin(false);
+                // not authenticated as admin
             }
 
             try {
                 const { data } = await axios.get("/api/user/is-auth");
-                if (data.success) {
-                    setUser(data.user);
-                    skipCartSyncRef.current = true;
-                    setCartItems(data.user.cartItems || {});
-                } else {
-                    setUser(null);
+                if (data.success && data.user) {
+                    userData = data.user;
                 }
             } catch {
+                // not authenticated as customer
+            }
+
+            // If multiple legacy cookies coexist from before single-role isolation,
+            // keep only the role matching the current portal and clear the rest.
+            const pathname = window.location.pathname;
+            let activeRole: AuthRole | null = null;
+            if (pathname.startsWith("/seller") && sellerAuth) {
+                activeRole = "seller";
+            } else if (pathname.startsWith("/delivery") && deliveryAuth) {
+                activeRole = "delivery";
+            } else if (pathname.startsWith("/admin") && adminAuth) {
+                activeRole = "admin";
+            } else if (userData) {
+                activeRole = "user";
+            } else if (sellerAuth) {
+                activeRole = "seller";
+            } else if (deliveryAuth) {
+                activeRole = "delivery";
+            } else if (adminAuth) {
+                activeRole = "admin";
+            }
+
+            const cleanupCalls: Promise<unknown>[] = [];
+            if (activeRole && activeRole !== "user" && userData) {
+                userData = null;
+                cleanupCalls.push(axios.get("/api/user/logout").catch(() => {}));
+            }
+            if (activeRole && activeRole !== "seller" && sellerAuth) {
+                sellerAuth = false;
+                sellerData = null;
+                cleanupCalls.push(axios.get("/api/seller/logout").catch(() => {}));
+            }
+            if (activeRole && activeRole !== "delivery" && deliveryAuth) {
+                deliveryAuth = false;
+                deliveryData = null;
+                cleanupCalls.push(axios.get("/api/delivery/logout").catch(() => {}));
+            }
+            if (activeRole && activeRole !== "admin" && adminAuth) {
+                adminAuth = false;
+                cleanupCalls.push(axios.get("/api/admin/logout").catch(() => {}));
+            }
+            if (cleanupCalls.length > 0) {
+                await Promise.all(cleanupCalls);
+            }
+
+            setIsSeller(sellerAuth);
+            setSeller(sellerData);
+            setIsDelivery(deliveryAuth);
+            setDeliveryPartner(deliveryData);
+            setIsAdmin(adminAuth);
+            if (userData) {
+                setUser(userData);
+                skipCartSyncRef.current = true;
+                setCartItems(userData.cartItems || {});
+            } else {
                 setUser(null);
             }
+            setAuthLoading(false);
 
             try {
                 const { data } = await axios.get("/api/product/list");
@@ -195,6 +333,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         try {
             const { data } = await axios.post("/api/user/login", { email, password });
             if (data.success) {
+                clearOtherRoleSessions("user");
                 await fetchUser();
                 toast.success("Welcome back!");
                 navigate("/");
@@ -239,6 +378,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             const { data } = await axios.put("/api/user/profile", input);
             if (data.success && data.user) {
                 setUser(data.user);
+                triggerNotificationsRefresh();
                 toast.success(data.message || "Account information updated");
                 return true;
             }
@@ -261,6 +401,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 newPassword,
             });
             if (data.success) {
+                triggerNotificationsRefresh();
                 toast.success(data.message || "Password updated successfully");
                 return true;
             }
@@ -284,6 +425,149 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 setCartOpen(false);
                 setAddresses([]);
                 setOrders([]);
+                navigate("/");
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
+    };
+
+    const updateSellerProfile = async (input: {
+        name: string;
+        shopName: string;
+        email: string;
+        phone: string;
+        location?: { address: string; lat: number; lng: number };
+    }): Promise<boolean> => {
+        try {
+            const { data } = await axios.put("/api/seller/profile", input);
+            if (data.success && data.seller) {
+                setSeller(data.seller);
+                triggerNotificationsRefresh();
+                toast.success(data.message || "Seller account information updated");
+                return true;
+            }
+            toast.error(data.message || "Failed to update seller account");
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
+    };
+
+    const changeSellerPassword = async (
+        currentPassword: string,
+        newPassword: string
+    ): Promise<boolean> => {
+        try {
+            const { data } = await axios.put("/api/seller/password", {
+                currentPassword,
+                newPassword,
+            });
+            if (data.success) {
+                triggerNotificationsRefresh();
+                toast.success(data.message || "Password updated successfully");
+                return true;
+            }
+            toast.error(data.message || "Failed to update password");
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
+    };
+
+    const logoutSeller = async (): Promise<void> => {
+        try {
+            const { data } = await axios.get("/api/seller/logout");
+            if (data.success) {
+                toast.success(data.message);
+                setIsSeller(false);
+                setSeller(null);
+                navigate("/");
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
+    };
+
+    const updateDeliveryProfile = async (input: {
+        name: string;
+        email: string;
+        phone: string;
+        vehicleType: "bike" | "scooter" | "car";
+    }): Promise<boolean> => {
+        try {
+            const { data } = await axios.put("/api/delivery/profile", input);
+            if (data.success && data.partner) {
+                setDeliveryPartner(data.partner);
+                triggerNotificationsRefresh();
+                toast.success(data.message || "Account information updated");
+                return true;
+            }
+            toast.error(data.message || "Failed to update delivery partner account");
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
+    };
+
+    const changeDeliveryPassword = async (
+        currentPassword: string,
+        newPassword: string
+    ): Promise<boolean> => {
+        try {
+            const { data } = await axios.put("/api/delivery/password", {
+                currentPassword,
+                newPassword,
+            });
+            if (data.success) {
+                triggerNotificationsRefresh();
+                toast.success(data.message || "Password updated successfully");
+                return true;
+            }
+            toast.error(data.message || "Failed to update password");
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
+    };
+
+    const logoutDelivery = async (): Promise<void> => {
+        try {
+            const { data } = await axios.get("/api/delivery/logout");
+            if (data.success) {
+                toast.success(data.message);
+                setIsDelivery(false);
+                setDeliveryPartner(null);
+                navigate("/delivery/login");
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        }
+    };
+
+    const logoutAdmin = async (): Promise<void> => {
+        try {
+            const { data } = await axios.get("/api/admin/logout");
+            if (data.success) {
+                toast.success(data.message);
+                setIsAdmin(false);
                 navigate("/");
             } else {
                 toast.error(data.message);
@@ -441,12 +725,27 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         currency,
         navigate,
         axios,
+        authLoading,
+        clearOtherRoleSessions,
         isSeller,
         setIsSeller,
+        seller,
+        setSeller,
+        fetchSeller,
+        logoutSeller,
+        updateSellerProfile,
+        changeSellerPassword,
         isDelivery,
         setIsDelivery,
+        deliveryPartner,
+        setDeliveryPartner,
+        fetchDeliveryPartner,
+        logoutDelivery,
+        updateDeliveryProfile,
+        changeDeliveryPassword,
         isAdmin,
         setIsAdmin,
+        logoutAdmin,
         user,
         setUser,
         fetchUser,

@@ -6,7 +6,7 @@ import { useAppContext } from "../../context/AppContext";
 import { heroSectionData } from "../../assets/assets";
 
 export default function AdminLogin() {
-    const { isAdmin, setIsAdmin, navigate, axios } = useAppContext();
+    const { isAdmin, setIsAdmin, clearOtherRoleSessions, navigate, axios } = useAppContext();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
@@ -17,6 +17,7 @@ export default function AdminLogin() {
             setLoading(true);
             const { data } = await axios.post("/api/admin/login", { email, password });
             if (data.success) {
+                clearOtherRoleSessions("admin");
                 setIsAdmin(true);
                 toast.success("Signed in to Admin Portal");
                 navigate("/admin");

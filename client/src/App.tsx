@@ -19,10 +19,12 @@ import SellerDashboard from "./pages/seller/SellerDashboard";
 import SellerProducts from "./pages/seller/SellerProducts";
 import SellerProductForm from "./pages/seller/SellerProductForm";
 import SellerOrders from "./pages/seller/SellerOrders";
+import SellerAccountSettings from "./pages/seller/SellerAccountSettings";
 import SellerLogin from "./components/seller/SellerLogin";
 import DeliveryLogin from "./pages/delivery/DeliveryLogin";
 import DeliveryLayout from "./pages/delivery/DeliveryLayout";
 import DeliveryDashboard from "./pages/delivery/DeliveryDashboard";
+import DeliveryAccountSettings from "./pages/delivery/DeliveryAccountSettings";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminLayout from "./pages/admin/AdminLayout";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -80,12 +82,14 @@ const App = () => {
                     <Route path="products/new" element={<SellerProductForm />} />
                     <Route path="products/:id/edit" element={<SellerProductForm />} />
                     <Route path="orders" element={<SellerOrders />} />
+                    <Route path="account" element={<SellerAccountSettings />} />
                 </Route>
 
                 {/* Delivery Partner pages */}
                 <Route path="/delivery/login" element={<DeliveryLogin />} />
                 <Route path="/delivery" element={isDelivery ? <DeliveryLayout /> : <DeliveryLogin />}>
                     <Route index element={<DeliveryDashboard />} />
+                    <Route path="account" element={<DeliveryAccountSettings />} />
                 </Route>
 
                 {/* Admin pages */}

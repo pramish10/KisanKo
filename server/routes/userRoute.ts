@@ -7,7 +7,7 @@ const userRouter = express.Router();
 userRouter.post('/register', register);
 userRouter.post('/login', login);
 userRouter.get('/is-auth', authUser, isAuth);
-userRouter.get('/logout', authUser, logout);
+userRouter.get('/logout', logout);
 userRouter.put('/profile', authUser, updateProfile);
 userRouter.put('/password', authUser, changePassword);
 

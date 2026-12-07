@@ -18,6 +18,7 @@ import {
 import toast from "react-hot-toast";
 import { useAppContext } from "../context/AppContext";
 import AddressManager from "../components/account/AddressManager";
+import Loading from "../components/Loading";
 
 type SettingRowKey = "basic" | "addresses" | "security";
 
@@ -28,8 +29,8 @@ interface AccountSettingsProps {
 const AccountSettings = ({ initialSection = null }: AccountSettingsProps) => {
     const {
         user,
+        authLoading,
         navigate,
-        addresses,
         orders,
         updateUserProfile,
         changeUserPassword,
@@ -74,11 +75,12 @@ const AccountSettings = ({ initialSection = null }: AccountSettingsProps) => {
     const [savingPassword, setSavingPassword] = useState(false);
 
     useEffect(() => {
-        if (!user) {
-            navigate("/login");
+        if (!authLoading && !user) {
+            navigate("/login", { replace: true });
         }
-    }, [user, navigate]);
+    }, [authLoading, user, navigate]);
 
+    if (authLoading) return <Loading />;
     if (!user) return null;
 
     const toggleRow = (key: SettingRowKey) => {
@@ -147,7 +149,6 @@ const AccountSettings = ({ initialSection = null }: AccountSettingsProps) => {
         }
     };
 
-    const defaultAddress = addresses.find((a) => a.isDefault) || addresses[0];
     const memberSince = user.createdAt
         ? new Date(user.createdAt).toLocaleDateString("en-US", {
               month: "long",
@@ -219,13 +220,6 @@ const AccountSettings = ({ initialSection = null }: AccountSettingsProps) => {
                                 <p className="text-xs text-app-text-light mt-0.5">
                                     Name, email address, and phone number
                                 </p>
-                                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-app-text">
-                                    <span className="font-medium">{user.name}</span>
-                                    <span className="text-app-text-light">{user.email}</span>
-                                    <span className="text-app-text-light">
-                                        {user.phone ? user.phone : "No phone number added"}
-                                    </span>
-                                </div>
                             </div>
                         </div>
 
@@ -329,27 +323,9 @@ const AccountSettings = ({ initialSection = null }: AccountSettingsProps) => {
                                     <h2 className="text-sm sm:text-base font-bold text-app-green">
                                         Delivery Addresses
                                     </h2>
-                                    <span className="px-2 py-0.5 rounded-full bg-app-cream text-app-green text-[11px] font-semibold">
-                                        {addresses.length} saved
-                                    </span>
                                 </div>
                                 <p className="text-xs text-app-text-light mt-0.5">
                                     Add, edit, remove, or choose your default delivery location
-                                </p>
-                                <p className="mt-2 text-xs text-app-text truncate">
-                                    {defaultAddress ? (
-                                        <>
-                                            <span className="font-semibold text-app-green">
-                                                {defaultAddress.label}:
-                                            </span>{" "}
-                                            {defaultAddress.address}, {defaultAddress.city},{" "}
-                                            {defaultAddress.state} {defaultAddress.zip}
-                                        </>
-                                    ) : (
-                                        <span className="text-app-text-light">
-                                            No saved delivery addresses yet
-                                        </span>
-                                    )}
                                 </p>
                             </div>
                         </div>

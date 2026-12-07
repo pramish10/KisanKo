@@ -6,7 +6,15 @@ import { useAppContext } from "../../context/AppContext";
 import { heroSectionData } from "../../assets/assets";
 
 export default function DeliveryLogin() {
-    const { isDelivery, setIsDelivery, navigate, axios } = useAppContext();
+    const {
+        isDelivery,
+        setIsDelivery,
+        setDeliveryPartner,
+        fetchDeliveryPartner,
+        clearOtherRoleSessions,
+        navigate,
+        axios,
+    } = useAppContext();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
@@ -17,7 +25,13 @@ export default function DeliveryLogin() {
             setLoading(true);
             const { data } = await axios.post("/api/delivery/login", { email, password });
             if (data.success) {
+                clearOtherRoleSessions("delivery");
                 setIsDelivery(true);
+                if (data.partner) {
+                    setDeliveryPartner(data.partner);
+                } else {
+                    await fetchDeliveryPartner();
+                }
                 toast.success("Signed in to Delivery Partner Portal!");
                 navigate("/delivery");
             } else {

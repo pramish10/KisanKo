@@ -6,7 +6,15 @@ import { useAppContext } from "../../context/AppContext";
 import { heroSectionData } from "../../assets/assets";
 
 export default function SellerLogin() {
-    const { isSeller, setIsSeller, navigate, axios } = useAppContext();
+    const {
+        isSeller,
+        setIsSeller,
+        setSeller,
+        fetchSeller,
+        clearOtherRoleSessions,
+        navigate,
+        axios,
+    } = useAppContext();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
@@ -17,7 +25,13 @@ export default function SellerLogin() {
             setLoading(true);
             const { data } = await axios.post("/api/seller/login", { email, password });
             if (data.success) {
+                clearOtherRoleSessions("seller");
                 setIsSeller(true);
+                if (data.seller) {
+                    setSeller(data.seller);
+                } else {
+                    await fetchSeller();
+                }
                 navigate("/seller");
             } else {
                 toast.error(data.message);
