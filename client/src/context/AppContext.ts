@@ -93,6 +93,8 @@ export interface AppContextType {
     loginUser: (email: string, password: string) => Promise<boolean>;
     registerUser: (name: string, email: string, phone: string, password: string) => Promise<boolean>;
     logoutUser: () => Promise<void>;
+    updateUserProfile: (input: { name: string; email: string; phone: string }) => Promise<boolean>;
+    changeUserPassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
     products: Product[];
     fetchProducts: () => Promise<void>;
     categories: Category[];
@@ -115,9 +117,9 @@ export interface AppContextType {
     addresses: Address[];
     fetchAddresses: () => Promise<void>;
     addAddress: (input: AddressInput) => Promise<boolean>;
-    updateAddress: (id: string, input: AddressInput) => void;
-    deleteAddress: (id: string) => void;
-    setDefaultAddress: (id: string) => void;
+    updateAddress: (id: string, input: AddressInput) => Promise<boolean>;
+    deleteAddress: (id: string) => Promise<boolean>;
+    setDefaultAddress: (id: string) => Promise<boolean>;
     searchQuery: string;
     setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
 }

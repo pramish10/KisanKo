@@ -1,5 +1,5 @@
 import { Toaster } from "react-hot-toast";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "./pages/AppLayout";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -10,7 +10,7 @@ import SearchResults from "./pages/SearchResults";
 import MyOrders from "./pages/MyOrders";
 import OrderTracking from "./pages/OrderTracking";
 import Checkout from "./pages/Checkout";
-import Addresses from "./pages/Addresses";
+import AccountSettings from "./pages/AccountSettings";
 import SellerLayout from "./pages/seller/SellerLayout";
 import SellerDashboard from "./pages/seller/SellerDashboard";
 import SellerProducts from "./pages/seller/SellerProducts";
@@ -47,7 +47,11 @@ const App = () => {
                     <Route path="orders" element={<MyOrders />} />
                     <Route path="orders/:id" element={<OrderTracking />} />
                     <Route path="checkout" element={<Checkout />} />
-                    <Route path="addresses" element={<Addresses />} />
+                    <Route path="account" element={<AccountSettings />} />
+                    <Route
+                        path="addresses"
+                        element={<Navigate to="/account?section=addresses" replace />}
+                    />
                     <Route path="loader" element={<Loading />} />
                 </Route>
 

@@ -59,11 +59,13 @@ const Footer = () => {
                                         const targetTo =
                                             item.label === "Order History"
                                                 ? "/orders"
-                                                : item.label === "Addresses"
-                                                  ? "/addresses"
-                                                  : "to" in item
-                                                    ? item.to
-                                                    : undefined;
+                                                : item.label === "My Account"
+                                                  ? "/account"
+                                                  : item.label === "Addresses"
+                                                    ? "/account?section=addresses"
+                                                    : "to" in item
+                                                      ? item.to
+                                                      : undefined;
 
                                         return (
                                             <li key={item.label}>

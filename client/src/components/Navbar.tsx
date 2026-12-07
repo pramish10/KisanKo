@@ -9,7 +9,7 @@ import {
     TruckIcon,
     ZapIcon,
     PackageIcon,
-    MapPinIcon,
+    SettingsIcon,
     LogOutIcon,
     ChevronDownIcon,
 } from "lucide-react";
@@ -178,20 +178,20 @@ const Navbar = () => {
                                             </p>
                                         </div>
                                         <Link
+                                            to="/account"
+                                            onClick={() => setProfileMenuOpen(false)}
+                                            className="dropdown-link"
+                                        >
+                                            <SettingsIcon className="size-4" />
+                                            Account Settings
+                                        </Link>
+                                        <Link
                                             to="/orders"
                                             onClick={() => setProfileMenuOpen(false)}
                                             className="dropdown-link"
                                         >
                                             <PackageIcon className="size-4" />
                                             My Orders
-                                        </Link>
-                                        <Link
-                                            to="/addresses"
-                                            onClick={() => setProfileMenuOpen(false)}
-                                            className="dropdown-link"
-                                        >
-                                            <MapPinIcon className="size-4" />
-                                            Addresses
                                         </Link>
                                         <div className="border-t border-app-border my-1" />
                                         <button
@@ -265,13 +265,22 @@ const Navbar = () => {
                                 </NavLink>
                             ))}
                             {user && (
-                                <Link
-                                    to="/orders"
-                                    onClick={() => setMobileMenuOpen(false)}
-                                    className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
-                                >
-                                    My Orders
-                                </Link>
+                                <>
+                                    <Link
+                                        to="/account"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
+                                    >
+                                        Account Settings
+                                    </Link>
+                                    <Link
+                                        to="/orders"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-3 py-2 rounded-lg text-sm font-medium text-app-text hover:bg-app-cream"
+                                    >
+                                        My Orders
+                                    </Link>
+                                </>
                             )}
                         </div>
                     </div>

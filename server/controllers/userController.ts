@@ -14,14 +14,15 @@ const cookieOptions = {
 // Register User : /api/user/register
 export const register = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password, phone } = req.body;
 
         if (!name || !email || !password) {
             res.json({ success: false, message: 'Missing Details' });
             return;
         }
 
-        const existingUser = await User.findOne({ email });
+        const normalizedEmail = String(email).trim().toLowerCase();
+        const existingUser = await User.findOne({ email: normalizedEmail });
 
         if (existingUser) {
             res.json({ success: false, message: 'User already exists' });
@@ -30,7 +31,12 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        const user = await User.create({ name, email, password: hashedPassword });
+        const user = await User.create({
+            name: String(name).trim(),
+            email: normalizedEmail,
+            phone: phone ? String(phone).trim() : '',
+            password: hashedPassword,
+        });
 
         res.json({
             success: true,
@@ -54,7 +60,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
-        const user = await User.findOne({ email });
+        const normalizedEmail = String(email).trim().toLowerCase();
+        const user = await User.findOne({ email: normalizedEmail });
 
         if (!user) {
             res.json({ success: false, message: 'Invalid email or password' });
@@ -107,6 +114,102 @@ export const logout = async (_req: Request, res: Response): Promise<void> => {
         res.clearCookie('token', cookieOptions);
 
         res.json({ success: true, message: 'Logged Out' });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'Something went wrong';
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// Update User Profile : /api/user/profile
+export const updateProfile = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { userId, name, email, phone } = req.body;
+
+        const trimmedName = typeof name === 'string' ? name.trim() : '';
+        const trimmedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        const trimmedPhone = typeof phone === 'string' ? phone.trim() : '';
+
+        if (!trimmedName || !trimmedEmail) {
+            res.json({ success: false, message: 'Name and email are required' });
+            return;
+        }
+
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(trimmedEmail)) {
+            res.json({ success: false, message: 'Please enter a valid email address' });
+            return;
+        }
+
+        const existingWithEmail = await User.findOne({
+            email: trimmedEmail,
+            _id: { $ne: userId },
+        });
+
+        if (existingWithEmail) {
+            res.json({ success: false, message: 'Email is already in use by another account' });
+            return;
+        }
+
+        const updatedUser = await User.findByIdAndUpdate(
+            userId,
+            {
+                name: trimmedName,
+                email: trimmedEmail,
+                phone: trimmedPhone,
+            },
+            { new: true }
+        ).select('-password');
+
+        if (!updatedUser) {
+            res.json({ success: false, message: 'User not found' });
+            return;
+        }
+
+        res.json({
+            success: true,
+            message: 'Account information updated successfully',
+            user: updatedUser,
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'Something went wrong';
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// Change User Password : /api/user/password
+export const changePassword = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { userId, currentPassword, newPassword } = req.body;
+
+        if (!currentPassword || !newPassword) {
+            res.json({ success: false, message: 'Current password and new password are required' });
+            return;
+        }
+
+        if (String(newPassword).length < 6) {
+            res.json({ success: false, message: 'New password must be at least 6 characters long' });
+            return;
+        }
+
+        const user = await User.findById(userId);
+
+        if (!user) {
+            res.json({ success: false, message: 'User not found' });
+            return;
+        }
+
+        const isMatch = await bcrypt.compare(String(currentPassword), user.password);
+        if (!isMatch) {
+            res.json({ success: false, message: 'Current password is incorrect' });
+            return;
+        }
+
+        user.password = await bcrypt.hash(String(newPassword), 10);
+        await user.save();
+
+        res.json({ success: true, message: 'Password updated successfully' });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Something went wrong';
         console.log(message);

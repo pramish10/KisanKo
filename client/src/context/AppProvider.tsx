@@ -212,16 +212,59 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const registerUser = async (
         name: string,
         email: string,
-        _phone: string,
+        phone: string,
         password: string
     ): Promise<boolean> => {
         try {
-            const { data } = await axios.post("/api/user/register", { name, email, password });
+            const { data } = await axios.post("/api/user/register", { name, email, phone, password });
             if (data.success) {
                 toast.success(data.message || "Account created successfully! Please sign in.");
                 return true;
             }
             toast.error(data.message);
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
+    };
+
+    const updateUserProfile = async (input: {
+        name: string;
+        email: string;
+        phone: string;
+    }): Promise<boolean> => {
+        try {
+            const { data } = await axios.put("/api/user/profile", input);
+            if (data.success && data.user) {
+                setUser(data.user);
+                toast.success(data.message || "Account information updated");
+                return true;
+            }
+            toast.error(data.message || "Failed to update account information");
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
+    };
+
+    const changeUserPassword = async (
+        currentPassword: string,
+        newPassword: string
+    ): Promise<boolean> => {
+        try {
+            const { data } = await axios.put("/api/user/password", {
+                currentPassword,
+                newPassword,
+            });
+            if (data.success) {
+                toast.success(data.message || "Password updated successfully");
+                return true;
+            }
+            toast.error(data.message || "Failed to update password");
             return false;
         } catch (error) {
             const message = error instanceof Error ? error.message : "Something went wrong";
@@ -343,37 +386,55 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const updateAddress = (id: string, input: AddressInput) => {
-        setAddresses((prev) =>
-            prev.map((addr) => {
-                if (addr._id === id) {
-                    return { ...addr, ...input };
-                }
-                return input.isDefault ? { ...addr, isDefault: false } : addr;
-            })
-        );
-        toast.success("Address updated");
-    };
-
-    const deleteAddress = (id: string) => {
-        setAddresses((prev) => {
-            const remaining = prev.filter((a) => a._id !== id);
-            if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
-                remaining[0] = { ...remaining[0], isDefault: true };
+    const updateAddress = async (id: string, input: AddressInput): Promise<boolean> => {
+        try {
+            const { data } = await axios.put(`/api/address/update/${id}`, { address: input });
+            if (data.success) {
+                toast.success(data.message || "Address updated");
+                await fetchAddresses();
+                return true;
             }
-            return remaining;
-        });
-        toast.success("Address removed");
+            toast.error(data.message || "Failed to update address");
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
     };
 
-    const setDefaultAddress = (id: string) => {
-        setAddresses((prev) =>
-            prev.map((addr) => ({
-                ...addr,
-                isDefault: addr._id === id,
-            }))
-        );
-        toast.success("Default delivery address updated");
+    const deleteAddress = async (id: string): Promise<boolean> => {
+        try {
+            const { data } = await axios.delete(`/api/address/delete/${id}`);
+            if (data.success) {
+                toast.success(data.message || "Address removed");
+                await fetchAddresses();
+                return true;
+            }
+            toast.error(data.message || "Failed to remove address");
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
+    };
+
+    const setDefaultAddress = async (id: string): Promise<boolean> => {
+        try {
+            const { data } = await axios.put(`/api/address/default/${id}`);
+            if (data.success) {
+                toast.success(data.message || "Default delivery address updated");
+                await fetchAddresses();
+                return true;
+            }
+            toast.error(data.message || "Failed to update default address");
+            return false;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+            return false;
+        }
     };
 
     const value: AppContextType = {
@@ -392,6 +453,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         loginUser,
         registerUser,
         logoutUser,
+        updateUserProfile,
+        changeUserPassword,
         products,
         fetchProducts,
         categories,
