@@ -4,9 +4,9 @@ import { CalendarIcon, ChevronRightIcon, PackageIcon } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 import { statusColors } from "../assets/assets";
 
-type OrderTab = "All Orders" | "Placed" | "Out for Delivery" | "Delivered";
+type OrderTab = "All Orders" | "Placed" | "Out for Delivery" | "Delivered" | "Cancelled";
 
-const TABS: OrderTab[] = ["All Orders", "Placed", "Out for Delivery", "Delivered"];
+const TABS: OrderTab[] = ["All Orders", "Placed", "Out for Delivery", "Delivered", "Cancelled"];
 
 const MyOrders = () => {
     const { currency, user, orders, fetchUserOrders } = useAppContext();

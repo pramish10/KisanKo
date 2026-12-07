@@ -12,8 +12,6 @@ import {
     MapPinIcon,
     LogOutIcon,
     ChevronDownIcon,
-    StoreIcon,
-    ShieldCheckIcon,
 } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 
@@ -194,22 +192,6 @@ const Navbar = () => {
                                         >
                                             <MapPinIcon className="size-4" />
                                             Addresses
-                                        </Link>
-                                        <Link
-                                            to="/seller"
-                                            onClick={() => setProfileMenuOpen(false)}
-                                            className="dropdown-link"
-                                        >
-                                            <StoreIcon className="size-4" />
-                                            Seller Panel
-                                        </Link>
-                                        <Link
-                                            to="/admin"
-                                            onClick={() => setProfileMenuOpen(false)}
-                                            className="dropdown-link"
-                                        >
-                                            <ShieldCheckIcon className="size-4" />
-                                            Admin Panel
                                         </Link>
                                         <div className="border-t border-app-border my-1" />
                                         <button

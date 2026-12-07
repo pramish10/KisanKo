@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+    AlertTriangleIcon,
     ArrowLeftIcon,
     CheckIcon,
     ClockIcon,
@@ -7,14 +9,27 @@ import {
     MapPinIcon,
     PackageIcon,
     PhoneIcon,
+    RefreshCwIcon,
+    RotateCcwIcon,
     TruckIcon,
     UserCheckIcon,
+    XCircleIcon,
+    XIcon,
 } from "lucide-react";
+import toast from "react-hot-toast";
 import { MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useAppContext } from "../context/AppContext";
 import { iconsForLeafpad, statusColors } from "../assets/assets";
+
+const CANCEL_REASONS = [
+    "Changed my mind",
+    "Ordered by mistake",
+    "Delivery is taking too long",
+    "Want to change delivery address",
+    "Other",
+];
 
 const PROGRESS_STEPS = [
     { key: "Placed", label: "Placed", icon: ClockIcon },
@@ -39,9 +54,105 @@ const truckIcon = L.icon({
 
 const OrderTracking = () => {
     const { id } = useParams<{ id: string }>();
-    const { currency, orders } = useAppContext();
+    const {
+        axios,
+        currency,
+        user,
+        orders,
+        products,
+        fetchUserOrders,
+        setCartItems,
+        setCartOpen,
+    } = useAppContext();
+
+    const [refreshing, setRefreshing] = useState(false);
+    const [cancelModalOpen, setCancelModalOpen] = useState(false);
+    const [selectedReason, setSelectedReason] = useState(CANCEL_REASONS[0]);
+    const [customReason, setCustomReason] = useState("");
+    const [cancelling, setCancelling] = useState(false);
+
+    useEffect(() => {
+        if (user && orders.length === 0) {
+            fetchUserOrders();
+        }
+    }, [user, orders.length, fetchUserOrders]);
 
     const order = orders.find((o) => o._id === id);
+
+    const handleRefreshStatus = async () => {
+        setRefreshing(true);
+        try {
+            await fetchUserOrders();
+            toast.success("Order status updated");
+        } finally {
+            setRefreshing(false);
+        }
+    };
+
+    const handleReorder = () => {
+        if (!order || !user) return;
+        let addedCount = 0;
+        const additions: Record<string, { qty: number; maxStock: number }> = {};
+
+        for (const item of order.items) {
+            const product = products.find((p) => p._id === item.product);
+            if (product && product.stock !== 0) {
+                additions[product._id] = {
+                    qty: item.quantity,
+                    maxStock: product.stock > 0 ? product.stock : 99,
+                };
+                addedCount += 1;
+            }
+        }
+
+        if (addedCount === 0) {
+            toast.error("Items from this order are currently unavailable");
+            return;
+        }
+
+        setCartItems((prev) => {
+            const next = { ...prev };
+            for (const [productId, { qty, maxStock }] of Object.entries(additions)) {
+                next[productId] = Math.min(maxStock, (next[productId] || 0) + qty);
+            }
+            return next;
+        });
+
+        setCartOpen(true);
+        toast.success(
+            addedCount === order.items.length
+                ? "Items added to your cart"
+                : `${addedCount} available item(s) added to your cart`
+        );
+    };
+
+    const handleCancelOrder = async () => {
+        if (!order) return;
+        const finalReason =
+            selectedReason === "Other" ? customReason.trim() : selectedReason;
+
+        setCancelling(true);
+        try {
+            const { data } = await axios.post("/api/order/cancel", {
+                orderId: order._id,
+                reason: finalReason,
+            });
+            if (data.success) {
+                await fetchUserOrders();
+                toast.success(data.message || "Order cancelled successfully");
+                setCancelModalOpen(false);
+                setCustomReason("");
+                setSelectedReason(CANCEL_REASONS[0]);
+            } else {
+                toast.error(data.message || "Failed to cancel order");
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        } finally {
+            setCancelling(false);
+        }
+    };
 
     if (!order) {
         return (
@@ -68,6 +179,7 @@ const OrderTracking = () => {
     });
 
     const historyMap = new Map(order.statusHistory.map((h) => [h.status, h]));
+    const cancelledEntry = historyMap.get("Cancelled");
     const currentStepIndex = PROGRESS_STEPS.findIndex((s) => s.key === order.status);
 
     const destCoords: [number, number] = [
@@ -109,6 +221,30 @@ const OrderTracking = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                 {/* Left 2 Columns */}
                 <div className="lg:col-span-2 space-y-6">
+                    {/* Cancelled Banner */}
+                    {order.status === "Cancelled" && (
+                        <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-5 flex items-start gap-3">
+                            <XCircleIcon className="size-5 text-red-600 shrink-0 mt-0.5" />
+                            <div>
+                                <h2 className="text-sm font-bold text-red-900">Order Cancelled</h2>
+                                <p className="text-xs text-red-700 mt-1">
+                                    {cancelledEntry?.note || "This order has been cancelled."}
+                                </p>
+                                {cancelledEntry?.timestamp && (
+                                    <p className="text-[11px] text-red-600/80 mt-1">
+                                        {new Date(cancelledEntry.timestamp).toLocaleString("en-US", {
+                                            month: "short",
+                                            day: "numeric",
+                                            year: "numeric",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
                     {/* Delivery OTP Card */}
                     {order.deliveryOtp && isActiveDelivery && (
                         <div className="bg-app-green text-white rounded-xl p-5 sm:p-6">
@@ -271,8 +407,46 @@ const OrderTracking = () => {
                     )}
                 </div>
 
-                {/* Right Column: Delivery Address & Items Summary */}
+                {/* Right Column: Order Actions, Delivery Address & Items Summary */}
                 <div className="space-y-6">
+                    {/* Order Actions */}
+                    <div className="bg-white rounded-xl border border-app-border p-5">
+                        <h2 className="text-sm font-bold text-app-green mb-3">Order Options</h2>
+                        <div className="space-y-2.5">
+                            <button
+                                type="button"
+                                onClick={handleRefreshStatus}
+                                disabled={refreshing}
+                                className="w-full py-2.5 px-4 rounded-lg border border-app-border text-app-text hover:border-app-green hover:text-app-green text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                            >
+                                <RefreshCwIcon
+                                    className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
+                                />
+                                {refreshing ? "Refreshing..." : "Refresh Status"}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={handleReorder}
+                                className="w-full py-2.5 px-4 rounded-lg bg-app-green hover:bg-app-green-light text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                            >
+                                <RotateCcwIcon className="size-3.5" />
+                                Reorder Items
+                            </button>
+
+                            {isActiveDelivery && (
+                                <button
+                                    type="button"
+                                    onClick={() => setCancelModalOpen(true)}
+                                    className="w-full py-2.5 px-4 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                >
+                                    <XCircleIcon className="size-3.5" />
+                                    Cancel Order
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
                     {/* Delivery Address */}
                     <div className="bg-white rounded-xl border border-app-border p-5">
                         <h2 className="text-sm font-bold text-app-green flex items-center gap-2 mb-3">
@@ -362,6 +536,100 @@ const OrderTracking = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Cancel Order Modal */}
+            {cancelModalOpen && (
+                <>
+                    <div
+                        className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50"
+                        onClick={() => !cancelling && setCancelModalOpen(false)}
+                    />
+                    <div className="fixed inset-0 z-50 flex-center p-4">
+                        <div className="bg-white rounded-2xl p-6 w-full max-w-md border border-app-border shadow-xl animate-fade-in">
+                            <div className="flex items-start justify-between gap-3 mb-4">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="size-9 rounded-lg bg-red-50 text-red-600 flex-center shrink-0">
+                                        <AlertTriangleIcon className="size-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-base font-bold text-app-text">
+                                            Cancel Order
+                                        </h3>
+                                        <p className="text-xs text-app-text-light">
+                                            Order #{order._id.slice(-8).toUpperCase()}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={cancelling}
+                                    onClick={() => setCancelModalOpen(false)}
+                                    aria-label="Close modal"
+                                    className="p-1 text-app-text-light hover:text-app-text cursor-pointer"
+                                >
+                                    <XIcon className="size-4" />
+                                </button>
+                            </div>
+
+                            <p className="text-xs text-app-text-light mb-3">
+                                Please tell us why you&apos;d like to cancel this order:
+                            </p>
+
+                            <div className="space-y-2 mb-4">
+                                {CANCEL_REASONS.map((reason) => (
+                                    <label
+                                        key={reason}
+                                        className={`flex items-center gap-2.5 p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                                            selectedReason === reason
+                                                ? "border-app-green bg-app-green/5 text-app-green font-medium"
+                                                : "border-app-border text-app-text hover:bg-app-cream/60"
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="cancelReason"
+                                            value={reason}
+                                            checked={selectedReason === reason}
+                                            onChange={() => setSelectedReason(reason)}
+                                            className="accent-app-green"
+                                        />
+                                        <span>{reason}</span>
+                                    </label>
+                                ))}
+                            </div>
+
+                            {selectedReason === "Other" && (
+                                <textarea
+                                    rows={3}
+                                    value={customReason}
+                                    onChange={(e) => setCustomReason(e.target.value)}
+                                    placeholder="Write your reason (optional)..."
+                                    className="w-full px-3 py-2 rounded-lg border border-app-border focus:border-app-green outline-none text-xs mb-4 resize-none"
+                                />
+                            )}
+
+                            <div className="flex items-center gap-2.5 pt-1">
+                                <button
+                                    type="button"
+                                    disabled={cancelling}
+                                    onClick={() => setCancelModalOpen(false)}
+                                    className="flex-1 py-2.5 rounded-lg border border-app-border text-xs font-semibold text-app-text hover:bg-app-cream transition-colors cursor-pointer disabled:opacity-60"
+                                >
+                                    Keep Order
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={cancelling}
+                                    onClick={handleCancelOrder}
+                                    className="flex-1 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                                >
+                                    {cancelling ? "Cancelling..." : "Confirm Cancel"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </>
+            )}
         </div>
     );
 };

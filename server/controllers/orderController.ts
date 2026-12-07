@@ -268,3 +268,51 @@ export const getAllOrders = async (_req: Request, res: Response): Promise<void> 
         res.json({ success: false, message });
     }
 };
+
+// Cancel Order (by Customer) : /api/order/cancel
+export const cancelOrder = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { userId, orderId, reason } = req.body;
+
+        if (!orderId) {
+            res.json({ success: false, message: 'Order ID is required' });
+            return;
+        }
+
+        const order = await Order.findOne({ _id: orderId, userId });
+
+        if (!order) {
+            res.json({ success: false, message: 'Order not found' });
+            return;
+        }
+
+        if (order.status === 'Delivered') {
+            res.json({ success: false, message: 'Delivered orders cannot be cancelled' });
+            return;
+        }
+
+        if (order.status === 'Cancelled') {
+            res.json({ success: false, message: 'Order is already cancelled' });
+            return;
+        }
+
+        const cancelNote =
+            typeof reason === 'string' && reason.trim()
+                ? `Cancelled by customer: ${reason.trim()}`
+                : 'Cancelled by customer';
+
+        order.status = 'Cancelled';
+        order.statusHistory.push({
+            status: 'Cancelled',
+            timestamp: new Date().toISOString(),
+            note: cancelNote,
+        });
+
+        await order.save();
+
+        res.json({ success: true, message: 'Order cancelled successfully', order });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'Something went wrong';
+        res.json({ success: false, message });
+    }
+};
