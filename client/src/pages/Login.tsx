@@ -199,6 +199,24 @@ const Login = () => {
                                   ? "Sign In"
                                   : "Create Account"}
                         </button>
+
+                        <p className="text-xs text-center text-app-text-light pt-1 leading-relaxed">
+                            By continuing, you agree to KisanKo&apos;s{" "}
+                            <Link
+                                to="/terms-of-service"
+                                className="font-medium text-app-green hover:text-app-orange underline underline-offset-2 transition-colors"
+                            >
+                                Terms of Service
+                            </Link>{" "}
+                            and{" "}
+                            <Link
+                                to="/privacy-policy"
+                                className="font-medium text-app-green hover:text-app-orange underline underline-offset-2 transition-colors"
+                            >
+                                Privacy Policy
+                            </Link>
+                            .
+                        </p>
                     </form>
                 </div>
             </div>

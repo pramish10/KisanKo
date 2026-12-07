@@ -11,6 +11,9 @@ import MyOrders from "./pages/MyOrders";
 import OrderTracking from "./pages/OrderTracking";
 import Checkout from "./pages/Checkout";
 import AccountSettings from "./pages/AccountSettings";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfService from "./pages/TermsOfService";
+import ContactUs from "./pages/ContactUs";
 import SellerLayout from "./pages/seller/SellerLayout";
 import SellerDashboard from "./pages/seller/SellerDashboard";
 import SellerProducts from "./pages/seller/SellerProducts";
@@ -48,6 +51,21 @@ const App = () => {
                     <Route path="orders/:id" element={<OrderTracking />} />
                     <Route path="checkout" element={<Checkout />} />
                     <Route path="account" element={<AccountSettings />} />
+                    <Route path="privacy-policy" element={<PrivacyPolicy />} />
+                    <Route
+                        path="privacy"
+                        element={<Navigate to="/privacy-policy" replace />}
+                    />
+                    <Route path="terms-of-service" element={<TermsOfService />} />
+                    <Route
+                        path="terms"
+                        element={<Navigate to="/terms-of-service" replace />}
+                    />
+                    <Route path="contact" element={<ContactUs />} />
+                    <Route
+                        path="contact-us"
+                        element={<Navigate to="/contact" replace />}
+                    />
                     <Route
                         path="addresses"
                         element={<Navigate to="/account?section=addresses" replace />}

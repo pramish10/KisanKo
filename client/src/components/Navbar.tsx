@@ -19,6 +19,7 @@ const navLinks = [
     { label: "Home", to: "/" },
     { label: "Products", to: "/products" },
     { label: "Deals", to: "/deals" },
+    { label: "Contact", to: "/contact" },
 ];
 
 const Navbar = () => {

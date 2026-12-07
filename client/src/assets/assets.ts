@@ -46,17 +46,28 @@ export const deliveryPartnerLoginImage = "https://images.unsplash.com/photo-1610
 
 export const appPromoBannerData = {
     title: "Get fresh groceries in minutes",
-    description: "Download the Instacart app for exclusive deals, real-time tracking, and the freshest selection delivered right to your door.",
+    description: "Shop with KisanKo for exclusive deals, real-time tracking, and the freshest farm-to-door selection delivered right to your home.",
+};
+
+export const contactInfo = {
+    address: "Lazimpat Road, Kathmandu 44600, Nepal",
+    phone: "+977 1-4528910",
+    phoneHref: "tel:+97714528910",
+    email: "support@kisanko.com",
+    emailHref: "mailto:support@kisanko.com",
+    privacyEmail: "privacy@kisanko.com",
+    hoursWeekday: "Sun – Fri: 7:00 AM – 9:00 PM NPT",
+    hoursWeekend: "Saturday: 8:00 AM – 6:00 PM NPT",
 };
 
 export const footerData = {
     brand: {
-        name: "Instacart",
+        name: "KisanKo",
         description: "Bringing fresh, organic groceries straight from local farms to your doorstep. Nourish your home with Earth's finest.",
         socials: [
-            { icon: SiFacebook, link: "#" },
-            { icon: SiX, link: "#" },
-            { icon: SiInstagram, link: "#" },
+            { icon: SiFacebook, link: "https://facebook.com", label: "Facebook" },
+            { icon: SiX, link: "https://x.com", label: "X" },
+            { icon: SiInstagram, link: "https://instagram.com", label: "Instagram" },
         ],
     },
 
@@ -67,30 +78,32 @@ export const footerData = {
                 { label: "All Products", to: "/products" },
                 { label: "Flash Deals", to: "/deals" },
                 { label: "Track Order", to: "/orders" },
+                { label: "Contact Us", to: "/contact" },
             ],
         },
         {
             title: "Customer Service",
             links: [
-                { label: "My Account", to: "#" },
-                { label: "Order History", to: "#" },
-                { label: "Addresses", to: "#" },
-                { label: "Help Center", href: "#" },
+                { label: "My Account", to: "/account" },
+                { label: "Order History", to: "/orders" },
+                { label: "Addresses", to: "/account?section=addresses" },
+                { label: "Help Center", to: "/contact" },
             ],
         },
     ],
 
     contact: [
-        { icon: MapPinIcon, text: "123 Green Valley Rd, Portland" },
-        { icon: PhoneIcon, text: "+1 (111) 123-4567" },
-        { icon: MailIcon, text: "hello@example.com" },
+        { icon: MapPinIcon, text: contactInfo.address, href: "" },
+        { icon: PhoneIcon, text: contactInfo.phone, href: contactInfo.phoneHref },
+        { icon: MailIcon, text: contactInfo.email, href: contactInfo.emailHref },
     ],
 
     bottom: {
-        copyright: "© 2026 Greatstack. All rights reserved.",
+        copyright: "© 2026 KisanKo. All rights reserved.",
         links: [
-            { label: "Privacy Policy", href: "#" },
-            { label: "Terms of Service", href: "#" },
+            { label: "Privacy Policy", to: "/privacy-policy" },
+            { label: "Terms of Service", to: "/terms-of-service" },
+            { label: "Contact Us", to: "/contact" },
         ],
     },
 };
