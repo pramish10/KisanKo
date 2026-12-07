@@ -218,9 +218,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         try {
             const { data } = await axios.post("/api/user/register", { name, email, password });
             if (data.success) {
-                await fetchUser();
-                toast.success("Account created successfully!");
-                navigate("/");
+                toast.success(data.message || "Account created successfully! Please sign in.");
                 return true;
             }
             toast.error(data.message);

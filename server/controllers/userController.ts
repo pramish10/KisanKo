@@ -32,14 +32,11 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
         const user = await User.create({ name, email, password: hashedPassword });
 
-        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET as string, { expiresIn: '7d' });
-
-        res.cookie('token', token, {
-            ...cookieOptions,
-            maxAge: 7 * 24 * 60 * 60 * 1000, // Cookie expiration time
+        res.json({
+            success: true,
+            message: 'Account created successfully! Please sign in.',
+            user: { email: user.email, name: user.name },
         });
-
-        res.json({ success: true, user: { email: user.email, name: user.name } });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Something went wrong';
         console.log(message);

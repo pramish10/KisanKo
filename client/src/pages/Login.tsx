@@ -28,12 +28,18 @@ const Login = () => {
                     toast.error("Please enter your full name");
                     return;
                 }
-                await registerUser(
+                const created = await registerUser(
                     name.trim(),
                     email.trim(),
                     phone.trim() || "+977 980-0000000",
                     password
                 );
+                if (created) {
+                    setName("");
+                    setPhone("");
+                    setPassword("");
+                    setMode("login");
+                }
             } else {
                 await loginUser(email.trim(), password);
             }
