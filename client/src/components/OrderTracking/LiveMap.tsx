@@ -31,12 +31,17 @@ function MapUpdater({ center }: { center: [number, number] }) {
 }
 
 export default function LiveMap({ order, liveLocation }: { order: any, liveLocation: any }) {
+    const canShowRider =
+        order.status === "Out for Delivery" &&
+        order.assignmentStatus !== "pending" &&
+        liveLocation &&
+        liveLocation.lat !== 0;
 
     return (
         <>
             {order.status !== "Delivered" && order.status !== "Cancelled" && (
                 <div className="rounded-2xl overflow-hidden border border-app-border" style={{ height: 280 }}>
-                    {liveLocation && liveLocation.lat !== 0 ? (
+                    {canShowRider ? (
                         <MapContainer center={[liveLocation.lat, liveLocation.lng]} zoom={15} style={{ height: "100%", width: "100%" }} zoomControl={false}>
                             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
                             <Marker position={[liveLocation.lat, liveLocation.lng]} icon={truckIcon}>

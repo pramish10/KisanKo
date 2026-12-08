@@ -27,6 +27,7 @@ export interface ILiveLocation {
 }
 
 export type DeliveryDispatchMode = "" | "manual" | "auto";
+export type DeliveryAssignmentStatus = "" | "pending" | "accepted" | "rejected";
 
 export interface IOrder extends Document {
     userId: string;
@@ -41,6 +42,7 @@ export interface IOrder extends Document {
     pickupLocation?: IPickupLocation;
     deliveryPartner?: Types.ObjectId | null;
     deliveryMode: DeliveryDispatchMode;
+    assignmentStatus: DeliveryAssignmentStatus;
     nearbyRadiusKm: number;
     acceptedAt?: Date | null;
     liveLocation?: ILiveLocation;
@@ -82,6 +84,11 @@ const orderSchema = new Schema<IOrder>({
     deliveryMode: {
         type: String,
         enum: ['', 'manual', 'auto'],
+        default: '',
+    },
+    assignmentStatus: {
+        type: String,
+        enum: ['', 'pending', 'accepted', 'rejected'],
         default: '',
     },
     nearbyRadiusKm: {

@@ -8,6 +8,7 @@ import {
     NavigationIcon,
     PhoneIcon,
     RadioIcon,
+    RefreshCwIcon,
     StoreIcon,
     TruckIcon,
     UserCheckIcon,
@@ -53,9 +54,33 @@ export default function DispatchDeliveryModal({
     const [nearbyRadiusKm, setNearbyRadiusKm] = useState<number>(order.nearbyRadiusKm || 15);
     const [submitting, setSubmitting] = useState(false);
 
+    const fetchNearestPartners = async () => {
+        setLoadingPartners(true);
+        try {
+            const { data } = await axios.get("/api/order/delivery-partners");
+            if (data.success) {
+                if (data.pickupLocation) {
+                    setPickupLocation(data.pickupLocation);
+                }
+                const list: DeliveryPartner[] = data.partners || [];
+                setPartners(list);
+                setSelectedPartnerId((prev) =>
+                    list.some((p) => p._id === prev) ? prev : list[0]?._id || ""
+                );
+            } else {
+                toast.error(data.message || "Failed to load delivery partners");
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        } finally {
+            setLoadingPartners(false);
+        }
+    };
+
     useEffect(() => {
         let active = true;
-        const fetchNearestPartners = async () => {
+        const load = async () => {
             setLoadingPartners(true);
             try {
                 const { data } = await axios.get("/api/order/delivery-partners");
@@ -67,7 +92,11 @@ export default function DispatchDeliveryModal({
                     const list: DeliveryPartner[] = data.partners || [];
                     setPartners(list);
                     if (list.length > 0) {
-                        setSelectedPartnerId((prev) => prev || list[0]._id);
+                        setSelectedPartnerId((prev) =>
+                            list.some((p) => p._id === prev) ? prev : list[0]._id
+                        );
+                    } else {
+                        setSelectedPartnerId("");
                     }
                 } else {
                     toast.error(data.message || "Failed to load delivery partners");
@@ -81,7 +110,7 @@ export default function DispatchDeliveryModal({
             }
         };
 
-        fetchNearestPartners();
+        load();
         return () => {
             active = false;
         };
@@ -274,7 +303,7 @@ export default function DispatchDeliveryModal({
                                     </span>
                                     <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
                                         <span className="size-2.5 rounded-full bg-blue-600" />
-                                        Delivery Partners ({partners.length})
+                                        Active Delivery Partners ({partners.length})
                                     </span>
                                 </div>
                             </div>
@@ -457,13 +486,26 @@ export default function DispatchDeliveryModal({
                         <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col">
                             {mode === "manual" ? (
                                 <>
-                                    <div className="mb-3">
-                                        <h4 className="text-sm font-bold text-zinc-900">
-                                            Nearest Delivery Partners
-                                        </h4>
-                                        <p className="text-xs text-zinc-500 mt-0.5">
-                                            Sorted by closest distance to your store. Click a partner or map pin to select.
-                                        </p>
+                                    <div className="mb-3 flex items-start justify-between gap-2">
+                                        <div>
+                                            <h4 className="text-sm font-bold text-zinc-900">
+                                                Active Delivery Partners
+                                            </h4>
+                                            <p className="text-xs text-zinc-500 mt-0.5">
+                                                Only riders currently marked <strong>Active</strong> on the delivery portal appear here. Selected rider can accept or reject.
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={loadingPartners}
+                                            onClick={fetchNearestPartners}
+                                            className="p-1.5 rounded-lg border border-app-border text-zinc-500 hover:text-app-green hover:border-app-green transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                                            title="Refresh active delivery partners"
+                                        >
+                                            <RefreshCwIcon
+                                                className={`size-3.5 ${loadingPartners ? "animate-spin" : ""}`}
+                                            />
+                                        </button>
                                     </div>
 
                                     {loadingPartners ? (
@@ -475,10 +517,10 @@ export default function DispatchDeliveryModal({
                                         <div className="flex-1 flex flex-col items-center justify-center text-center py-10 px-4 bg-app-cream/40 rounded-xl border border-dashed border-app-border">
                                             <TruckIcon className="size-8 text-zinc-400 mb-2" />
                                             <p className="text-sm font-semibold text-zinc-800">
-                                                No active delivery partners found
+                                                No active delivery partners right now
                                             </p>
                                             <p className="text-xs text-zinc-500 mt-1 mb-3">
-                                                Switch to Automatic mode to broadcast this order as soon as a nearby partner comes online.
+                                                Only delivery partners who are set to Active on the Delivery Portal are visible here. Refresh or switch to Automatic mode.
                                             </p>
                                             <button
                                                 type="button"
@@ -678,9 +720,9 @@ export default function DispatchDeliveryModal({
                         <p className="text-xs text-zinc-500">
                             {mode === "manual"
                                 ? selectedPartner
-                                    ? `Will assign to ${selectedPartner.name} (${selectedPartner.distanceKm ?? 0} km away)`
-                                    : "Select a delivery partner to assign"
-                                : `Will notify nearby partners within ${nearbyRadiusKm} km`}
+                                    ? `Will send delivery request to ${selectedPartner.name} (${selectedPartner.distanceKm ?? 0} km away) to accept or reject`
+                                    : "Select an active delivery partner to send request"
+                                : `Will notify active nearby partners within ${nearbyRadiusKm} km`}
                         </p>
                         <div className="flex items-center gap-2.5">
                             <button
@@ -707,7 +749,7 @@ export default function DispatchDeliveryModal({
                                 ) : mode === "manual" ? (
                                     <>
                                         <UserCheckIcon className="size-3.5" />
-                                        Assign &amp; Dispatch
+                                        Send Assignment Request
                                     </>
                                 ) : (
                                     <>

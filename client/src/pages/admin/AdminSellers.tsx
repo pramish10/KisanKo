@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
     MailIcon,
+    MapIcon,
     PhoneIcon,
     PlusIcon,
     SearchIcon,
@@ -12,7 +13,11 @@ import {
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
 import AdminProfileModal from "../../components/admin/AdminProfileModal";
+import AdminLocationMapModal, {
+    type AdminLocationMapTarget,
+} from "../../components/admin/AdminLocationMapModal";
 import { useAppContext } from "../../context/AppContext";
+import type { GeoLocation } from "../../types";
 
 interface ManagedSeller {
     _id: string;
@@ -20,6 +25,7 @@ interface ManagedSeller {
     shopName: string;
     email: string;
     phone: string;
+    location?: GeoLocation;
     isActive: boolean;
     createdAt: string;
 }
@@ -35,6 +41,7 @@ export default function AdminSellers() {
     const [busyId, setBusyId] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<ManagedSeller | null>(null);
     const [selectedSellerId, setSelectedSellerId] = useState<string | null>(null);
+    const [mapTarget, setMapTarget] = useState<AdminLocationMapTarget | null>(null);
     const [form, setForm] = useState({
         name: "",
         shopName: "",
@@ -281,6 +288,33 @@ export default function AdminSellers() {
                             <div className="flex items-center gap-2 pt-1">
                                 <button
                                     type="button"
+                                    onClick={() =>
+                                        setMapTarget({
+                                            kind: "person",
+                                            role: "seller",
+                                            name: s.shopName || s.name,
+                                            subtitle: `${s.name} • ${s.email}`,
+                                            phone: s.phone,
+                                            points: [
+                                                {
+                                                    id: s._id,
+                                                    label: s.shopName || s.name,
+                                                    address:
+                                                        s.location?.address ||
+                                                        "Lazimpat Road, Kathmandu 44600",
+                                                    lat: s.location?.lat ?? 27.7215,
+                                                    lng: s.location?.lng ?? 85.3208,
+                                                },
+                                            ],
+                                        })
+                                    }
+                                    className="px-3 py-2 text-xs font-semibold rounded-lg border border-app-border text-zinc-700 hover:border-app-green hover:text-app-green transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                    <MapIcon className="size-3.5" />
+                                    Map
+                                </button>
+                                <button
+                                    type="button"
                                     disabled={busyId === s._id}
                                     onClick={() => handleToggleStatus(s)}
                                     className={`flex-1 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer disabled:opacity-60 ${
@@ -457,6 +491,8 @@ export default function AdminSellers() {
                 onClose={() => setSelectedSellerId(null)}
                 onPasswordChanged={refreshSellers}
             />
+
+            <AdminLocationMapModal target={mapTarget} onClose={() => setMapTarget(null)} />
         </div>
     );
 }

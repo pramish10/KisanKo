@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
-import { SearchIcon, Trash2Icon, UsersIcon } from "lucide-react";
+import { MapIcon, SearchIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
 import AdminProfileModal from "../../components/admin/AdminProfileModal";
+import AdminLocationMapModal, {
+    type AdminLocationMapTarget,
+} from "../../components/admin/AdminLocationMapModal";
 import { useAppContext } from "../../context/AppContext";
+import type { Address } from "../../types";
 
 interface ManagedUser {
     _id: string;
@@ -12,6 +16,7 @@ interface ManagedUser {
     phone: string;
     isActive: boolean;
     orderCount: number;
+    addresses?: Address[];
     createdAt: string | null;
 }
 
@@ -23,6 +28,7 @@ export default function AdminUsers() {
     const [busyId, setBusyId] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
     const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+    const [mapTarget, setMapTarget] = useState<AdminLocationMapTarget | null>(null);
 
     useEffect(() => {
         const fetchUsers = async () => {
@@ -177,6 +183,37 @@ export default function AdminUsers() {
                                             <div className="flex items-center justify-end gap-2">
                                                 <button
                                                     type="button"
+                                                    onClick={() =>
+                                                        setMapTarget({
+                                                            kind: "person",
+                                                            role: "customer",
+                                                            name: u.name,
+                                                            subtitle: u.email,
+                                                            phone: u.phone,
+                                                            points: (u.addresses || []).map((a) => ({
+                                                                id: a._id,
+                                                                label: a.label || "Home",
+                                                                address: [
+                                                                    a.address,
+                                                                    a.city,
+                                                                    a.state,
+                                                                    a.zip,
+                                                                ]
+                                                                    .filter(Boolean)
+                                                                    .join(", "),
+                                                                lat: a.lat,
+                                                                lng: a.lng,
+                                                                isDefault: a.isDefault,
+                                                            })),
+                                                        })
+                                                    }
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-app-border text-zinc-700 hover:border-app-green hover:text-app-green transition-colors cursor-pointer"
+                                                >
+                                                    <MapIcon className="size-3.5" />
+                                                    Map
+                                                </button>
+                                                <button
+                                                    type="button"
                                                     disabled={busyId === u._id}
                                                     onClick={() => handleToggleStatus(u)}
                                                     className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer disabled:opacity-60 ${
@@ -247,6 +284,9 @@ export default function AdminUsers() {
                 profileId={selectedUserId}
                 onClose={() => setSelectedUserId(null)}
             />
+
+            {/* In-App Location Map Modal */}
+            <AdminLocationMapModal target={mapTarget} onClose={() => setMapTarget(null)} />
         </div>
     );
 }

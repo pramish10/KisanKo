@@ -9,7 +9,7 @@ import Address from "../models/Address.js";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import { createNotification } from "./notificationController.js";
-import { DEFAULT_PARTNER_LOCATION, DEFAULT_STORE_LOCATION } from "../utils/geo.js";
+import { DEFAULT_PARTNER_LOCATION, DEFAULT_STORE_LOCATION, isValidCoord } from "../utils/geo.js";
 import { authCookieOptions as cookieOptions, clearOtherAuthCookies } from "../configs/authCookies.js";
 
 const cleanEnv = (value?: string): string =>
@@ -148,7 +148,7 @@ export const getAllOrdersForAdmin = async (_req: Request, res: Response): Promis
         const orders = await Order.find({})
             .populate("items.product address")
             .populate("userId", "name email phone")
-            .populate("deliveryPartner", "name email phone vehicleType location isActive")
+            .populate("deliveryPartner", "name email phone vehicleType location isActive isAvailable")
             .sort({ createdAt: -1 });
 
         res.json({ success: true, orders });
@@ -164,11 +164,12 @@ export const getAllOrdersForAdmin = async (_req: Request, res: Response): Promis
 // GET /api/admin/users
 export const getAllUsers = async (_req: Request, res: Response): Promise<void> => {
     try {
-        const [users, orderCounts] = await Promise.all([
+        const [users, orderCounts, allAddresses] = await Promise.all([
             User.find().select("-password").sort({ createdAt: -1 }).lean(),
             Order.aggregate([
                 { $group: { _id: "$userId", count: { $sum: 1 } } },
             ]),
+            Address.find().sort({ isDefault: -1, _id: -1 }).lean(),
         ]);
 
         const orderCountMap = new Map<string, number>();
@@ -178,15 +179,27 @@ export const getAllUsers = async (_req: Request, res: Response): Promise<void> =
             }
         }
 
-        const formattedUsers = users.map((u) => ({
-            _id: u._id,
-            name: u.name,
-            email: u.email,
-            phone: u.phone || "",
-            isActive: u.isActive !== false,
-            orderCount: orderCountMap.get(String(u._id)) || 0,
-            createdAt: u.createdAt || null,
-        }));
+        const addressMap = new Map<string, typeof allAddresses>();
+        for (const addr of allAddresses) {
+            const key = String(addr.userId);
+            const list = addressMap.get(key) || [];
+            list.push(addr);
+            addressMap.set(key, list);
+        }
+
+        const formattedUsers = users.map((u) => {
+            const userAddresses = addressMap.get(String(u._id)) || [];
+            return {
+                _id: u._id,
+                name: u.name,
+                email: u.email,
+                phone: u.phone || "",
+                isActive: u.isActive !== false,
+                orderCount: orderCountMap.get(String(u._id)) || 0,
+                addresses: userAddresses,
+                createdAt: u.createdAt || null,
+            };
+        });
 
         res.json({ success: true, users: formattedUsers });
     } catch (error) {
@@ -642,7 +655,11 @@ export const getAllDeliveryPartners = async (_req: Request, res: Response): Prom
         res.json({
             success: true,
             defaultDeliveryEmail: envDeliveryEmail && !envDeliveryInDb ? envDeliveryEmail : null,
-            partners,
+            partners: partners.map((p) => ({
+                ...p,
+                isAvailable: p.isAvailable !== false,
+                location: p.location || { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
+            })),
         });
     } catch (error) {
         const message = error instanceof Error ? error.message : "Something went wrong";
@@ -738,6 +755,7 @@ export const getDeliveryPartnerDetails = async (req: Request, res: Response): Pr
                     success: true,
                     partner: {
                         ...existing,
+                        isAvailable: existing.isAvailable !== false,
                         location: existing.location || { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
                         deliveryCount,
                         isEnvAccount: false,
@@ -756,6 +774,7 @@ export const getDeliveryPartnerDetails = async (req: Request, res: Response): Pr
                     vehicleType: "bike",
                     location: { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
                     isActive: true,
+                    isAvailable: true,
                     deliveryCount: 0,
                     isEnvAccount: true,
                     createdAt: null,
@@ -784,6 +803,7 @@ export const getDeliveryPartnerDetails = async (req: Request, res: Response): Pr
             success: true,
             partner: {
                 ...partner,
+                isAvailable: partner.isAvailable !== false,
                 location: partner.location || { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
                 deliveryCount,
                 isEnvAccount: false,
@@ -932,6 +952,164 @@ export const deleteDeliveryPartner = async (req: Request, res: Response): Promis
         }
 
         res.json({ success: true, message: "Delivery partner deleted" });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// --- LIVE LOCATIONS MAP (ALL CUSTOMERS, SELLERS, DELIVERY PARTNERS, ORDERS) ---
+
+// GET /api/admin/locations
+export const getAllLiveLocations = async (_req: Request, res: Response): Promise<void> => {
+    try {
+        const [users, addresses, sellers, partners, activeCounts, orders] = await Promise.all([
+            User.find().select("-password").sort({ createdAt: -1 }).lean(),
+            Address.find().sort({ isDefault: -1, _id: -1 }).lean(),
+            Seller.find().select("-password").sort({ createdAt: -1 }).lean(),
+            DeliveryPartner.find().select("-password").sort({ createdAt: -1 }).lean(),
+            Order.aggregate([
+                {
+                    $match: {
+                        deliveryPartner: { $ne: null },
+                        status: { $nin: ["Delivered", "Cancelled"] },
+                        assignmentStatus: { $ne: "pending" },
+                    },
+                },
+                { $group: { _id: "$deliveryPartner", count: { $sum: 1 } } },
+            ]),
+            Order.find({})
+                .populate("items.product address")
+                .populate("userId", "name email phone")
+                .populate(
+                    "deliveryPartner",
+                    "name email phone vehicleType location isActive isAvailable"
+                )
+                .sort({ updatedAt: -1 })
+                .limit(100)
+                .lean(),
+        ]);
+
+        const addressByUser = new Map<string, typeof addresses>();
+        for (const addr of addresses) {
+            const key = String(addr.userId);
+            const list = addressByUser.get(key) || [];
+            list.push(addr);
+            addressByUser.set(key, list);
+        }
+
+        const activeDeliveryCountMap = new Map<string, number>();
+        for (const entry of activeCounts) {
+            if (entry._id) {
+                activeDeliveryCountMap.set(String(entry._id), entry.count);
+            }
+        }
+
+        const formattedCustomers = users.map((u) => {
+            const userAddresses = addressByUser.get(String(u._id)) || [];
+            const primaryAddress =
+                userAddresses.find((a) => isValidCoord(a.lat, a.lng)) || userAddresses[0] || null;
+            return {
+                _id: String(u._id),
+                name: u.name,
+                email: u.email,
+                phone: u.phone || "",
+                isActive: u.isActive !== false,
+                addresses: userAddresses,
+                location: primaryAddress
+                    ? {
+                          address: [primaryAddress.address, primaryAddress.city, primaryAddress.state]
+                              .filter(Boolean)
+                              .join(", "),
+                          label: primaryAddress.label || "Home",
+                          lat: Number(primaryAddress.lat),
+                          lng: Number(primaryAddress.lng),
+                      }
+                    : null,
+            };
+        });
+
+        const envSellerEmail = cleanEnv(process.env.SELLER_EMAIL).toLowerCase();
+        const envSellerInDb = envSellerEmail
+            ? sellers.some((s) => s.email.toLowerCase() === envSellerEmail)
+            : true;
+
+        const formattedSellers = sellers.map((s) => {
+            const hasLoc = isValidCoord(s.location?.lat, s.location?.lng);
+            return {
+                _id: String(s._id),
+                name: s.name,
+                shopName: s.shopName || s.name,
+                email: s.email,
+                phone: s.phone || "",
+                isActive: s.isActive !== false,
+                location: {
+                    address: s.location?.address || DEFAULT_STORE_LOCATION.address,
+                    lat: hasLoc ? Number(s.location!.lat) : DEFAULT_STORE_LOCATION.lat,
+                    lng: hasLoc ? Number(s.location!.lng) : DEFAULT_STORE_LOCATION.lng,
+                },
+            };
+        });
+
+        if (envSellerEmail && !envSellerInDb) {
+            formattedSellers.unshift({
+                _id: "primary-seller",
+                name: "Primary Seller",
+                shopName: "KisanKo Store",
+                email: envSellerEmail,
+                phone: "",
+                isActive: true,
+                location: { ...DEFAULT_STORE_LOCATION },
+            });
+        }
+
+        const envDeliveryEmail = cleanEnv(process.env.DELIVERY_EMAIL).toLowerCase();
+        const envDeliveryInDb = envDeliveryEmail
+            ? partners.some((p) => p.email.toLowerCase() === envDeliveryEmail)
+            : true;
+
+        const formattedPartners = partners.map((p) => {
+            const hasLoc = isValidCoord(p.location?.lat, p.location?.lng);
+            return {
+                _id: String(p._id),
+                name: p.name,
+                email: p.email,
+                phone: p.phone || "",
+                vehicleType: p.vehicleType || "bike",
+                isActive: p.isActive !== false,
+                isAvailable: p.isAvailable !== false,
+                activeDeliveries: activeDeliveryCountMap.get(String(p._id)) || 0,
+                location: {
+                    address: p.location?.address || DEFAULT_PARTNER_LOCATION.address,
+                    lat: hasLoc ? Number(p.location!.lat) : DEFAULT_PARTNER_LOCATION.lat,
+                    lng: hasLoc ? Number(p.location!.lng) : DEFAULT_PARTNER_LOCATION.lng,
+                    updatedAt: p.location?.updatedAt || null,
+                },
+            };
+        });
+
+        if (envDeliveryEmail && !envDeliveryInDb) {
+            formattedPartners.unshift({
+                _id: "primary-delivery",
+                name: "Primary Delivery Partner",
+                email: envDeliveryEmail,
+                phone: "",
+                vehicleType: "bike",
+                isActive: true,
+                isAvailable: true,
+                activeDeliveries: 0,
+                location: { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
+            });
+        }
+
+        res.json({
+            success: true,
+            customers: formattedCustomers,
+            sellers: formattedSellers,
+            deliveryPartners: formattedPartners,
+            orders,
+        });
     } catch (error) {
         const message = error instanceof Error ? error.message : "Something went wrong";
         console.log(message);

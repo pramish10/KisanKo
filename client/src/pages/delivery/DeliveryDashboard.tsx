@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+    BellRingIcon,
     MapPinIcon,
     NavigationIcon,
     PackageIcon,
+    PowerIcon,
     RadioIcon,
     RefreshCwIcon,
     TruckIcon,
@@ -19,15 +21,20 @@ import { triggerNotificationsRefresh } from "../../utils/notifications";
 import { reverseGeocode } from "../../utils/reverseGeocode";
 import type { GeoLocation, Order } from "../../types";
 
-type DeliveryTab = "nearby" | "active" | "completed";
+type DeliveryTab = "requests" | "nearby" | "active" | "completed";
 
 export default function DeliveryDashboard() {
-    const { axios } = useAppContext();
+    const { axios, deliveryPartner, setDeliveryPartner } = useAppContext();
 
+    const [pendingAssignments, setPendingAssignments] = useState<Order[]>([]);
     const [nearbyOrders, setNearbyOrders] = useState<Order[]>([]);
     const [assignedOrders, setAssignedOrders] = useState<Order[]>([]);
     const [partnerLocation, setPartnerLocation] = useState<GeoLocation | null>(null);
-    const [tab, setTab] = useState<DeliveryTab>("nearby");
+    const [isAvailable, setIsAvailable] = useState<boolean>(
+        deliveryPartner?.isAvailable !== false
+    );
+    const [togglingAvailability, setTogglingAvailability] = useState(false);
+    const [tab, setTab] = useState<DeliveryTab>("requests");
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -40,6 +47,9 @@ export default function DeliveryDashboard() {
 
     // Action states
     const [acceptingId, setAcceptingId] = useState<string | null>(null);
+    const [rejectModal, setRejectModal] = useState<string | null>(null);
+    const [rejectReason, setRejectReason] = useState("");
+    const [rejectingId, setRejectingId] = useState<string | null>(null);
     const [otpModal, setOtpModal] = useState<string | null>(null);
     const [otp, setOtp] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -57,10 +67,18 @@ export default function DeliveryDashboard() {
                         : "";
                 const { data } = await axios.get(`/api/delivery/orders${params}`);
                 if (data.success) {
+                    const nextPending = (data.pendingAssignments || []).map(normalizeBackendOrder);
                     const nextNearby = (data.nearbyOrders || []).map(normalizeBackendOrder);
                     const nextAssigned = (data.assignedOrders || []).map(normalizeBackendOrder);
+                    setPendingAssignments(nextPending);
                     setNearbyOrders(nextNearby);
                     setAssignedOrders(nextAssigned);
+                    if (typeof data.isAvailable === "boolean") {
+                        setIsAvailable(data.isAvailable);
+                        setDeliveryPartner((prev) =>
+                            prev ? { ...prev, isAvailable: data.isAvailable } : prev
+                        );
+                    }
                     if (data.partnerLocation) {
                         setPartnerLocation(data.partnerLocation);
                     }
@@ -75,7 +93,7 @@ export default function DeliveryDashboard() {
                 setRefreshing(false);
             }
         },
-        [axios]
+        [axios, setDeliveryPartner]
     );
 
     useEffect(() => {
@@ -85,18 +103,32 @@ export default function DeliveryDashboard() {
                 const { data } = await axios.get("/api/delivery/orders");
                 if (!active) return;
                 if (data.success) {
+                    const nextPending = (data.pendingAssignments || []).map(normalizeBackendOrder);
                     const nextNearby = (data.nearbyOrders || []).map(normalizeBackendOrder);
                     const nextAssigned = (data.assignedOrders || []).map(normalizeBackendOrder);
+                    setPendingAssignments(nextPending);
                     setNearbyOrders(nextNearby);
                     setAssignedOrders(nextAssigned);
+                    if (typeof data.isAvailable === "boolean") {
+                        setIsAvailable(data.isAvailable);
+                        setDeliveryPartner((prev) =>
+                            prev ? { ...prev, isAvailable: data.isAvailable } : prev
+                        );
+                    }
                     if (data.partnerLocation) {
                         setPartnerLocation(data.partnerLocation);
                     }
                     const activeCount = nextAssigned.filter(
                         (o: Order) => o.status !== "Delivered" && o.status !== "Cancelled"
                     ).length;
-                    if (nextNearby.length === 0 && activeCount > 0) {
+                    if (nextPending.length > 0) {
+                        setTab("requests");
+                    } else if (nextNearby.length > 0) {
+                        setTab("nearby");
+                    } else if (activeCount > 0) {
                         setTab("active");
+                    } else {
+                        setTab("nearby");
                     }
                 } else {
                     toast.error(data.message || "Failed to load deliveries");
@@ -113,7 +145,7 @@ export default function DeliveryDashboard() {
         return () => {
             active = false;
         };
-    }, [axios]);
+    }, [axios, setDeliveryPartner]);
 
     // Periodic refresh every 20s so newly dispatched nearby orders appear promptly
     useEffect(() => {
@@ -236,6 +268,35 @@ export default function DeliveryDashboard() {
         );
     };
 
+    const handleToggleAvailability = async () => {
+        const nextStatus = !isAvailable;
+        setTogglingAvailability(true);
+        try {
+            const { data } = await axios.put("/api/delivery/availability", {
+                isAvailable: nextStatus,
+            });
+            if (data.success) {
+                const confirmed = Boolean(data.isAvailable);
+                setIsAvailable(confirmed);
+                setDeliveryPartner((prev) =>
+                    prev ? { ...prev, isAvailable: confirmed } : prev
+                );
+                toast.success(
+                    data.message ||
+                        (confirmed ? "You are now Active for deliveries" : "You are now Inactive")
+                );
+                await fetchDeliveryOrders(true);
+            } else {
+                toast.error(data.message || "Failed to update status");
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        } finally {
+            setTogglingAvailability(false);
+        }
+    };
+
     const handleAcceptOrder = async (orderId: string) => {
         setAcceptingId(orderId);
         try {
@@ -254,6 +315,33 @@ export default function DeliveryDashboard() {
             toast.error(message);
         } finally {
             setAcceptingId(null);
+        }
+    };
+
+    const handleRejectConfirm = async () => {
+        if (!rejectModal) return;
+        setRejectingId(rejectModal);
+        setSubmitting(true);
+        try {
+            const { data } = await axios.post(`/api/delivery/orders/${rejectModal}/reject`, {
+                reason: rejectReason,
+            });
+            if (data.success) {
+                toast.success(data.message || "Delivery assignment rejected");
+                setRejectModal(null);
+                setRejectReason("");
+                triggerNotificationsRefresh();
+                await fetchDeliveryOrders(true);
+            } else {
+                toast.error(data.message || "Failed to reject assignment");
+                await fetchDeliveryOrders(true);
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Something went wrong";
+            toast.error(message);
+        } finally {
+            setRejectingId(null);
+            setSubmitting(false);
         }
     };
 
@@ -313,12 +401,111 @@ export default function DeliveryDashboard() {
     );
 
     const displayedOrders =
-        tab === "nearby" ? nearbyOrders : tab === "active" ? activeOrders : completedOrders;
+        tab === "requests"
+            ? pendingAssignments
+            : tab === "nearby"
+              ? nearbyOrders
+              : tab === "active"
+                ? activeOrders
+                : completedOrders;
 
     if (loading) return <Loading />;
 
     return (
         <div className="space-y-6">
+            {/* Availability Status Banner */}
+            <div
+                className={`rounded-2xl border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 transition-colors ${
+                    isAvailable
+                        ? "bg-green-50/70 border-green-200"
+                        : "bg-zinc-50 border-zinc-200"
+                }`}
+            >
+                <div className="flex items-center gap-3 min-w-0">
+                    <div
+                        className={`size-10 rounded-xl flex-center shrink-0 ${
+                            isAvailable
+                                ? "bg-green-600 text-white"
+                                : "bg-zinc-300 text-zinc-700"
+                        }`}
+                    >
+                        <PowerIcon className="size-5" />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm font-bold text-zinc-900">
+                                Rider Availability Status
+                            </p>
+                            <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                    isAvailable
+                                        ? "bg-green-100 text-green-800"
+                                        : "bg-zinc-200 text-zinc-700"
+                                }`}
+                            >
+                                <span
+                                    className={`size-2 rounded-full ${
+                                        isAvailable ? "bg-green-500 animate-pulse" : "bg-zinc-500"
+                                    }`}
+                                />
+                                {isAvailable ? "Active" : "Inactive"}
+                            </span>
+                        </div>
+                        <p className="text-xs text-zinc-600 mt-0.5">
+                            {isAvailable
+                                ? "You are Active — sellers can see your name and assign deliveries to you."
+                                : "You are Inactive — hidden from sellers until you switch back to Active."}
+                        </p>
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    disabled={togglingAvailability}
+                    onClick={handleToggleAvailability}
+                    className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
+                        isAvailable
+                            ? "bg-white border border-red-200 text-red-700 hover:bg-red-50"
+                            : "bg-app-green text-white hover:bg-app-green-light"
+                    }`}
+                >
+                    <PowerIcon className="size-4" />
+                    {togglingAvailability
+                        ? "Updating..."
+                        : isAvailable
+                          ? "Switch to Inactive"
+                          : "Switch to Active"}
+                </button>
+            </div>
+
+            {/* Pending Assignment Alert when on another tab */}
+            {pendingAssignments.length > 0 && tab !== "requests" && (
+                <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <div className="size-9 rounded-xl bg-orange-100 text-orange-700 flex-center shrink-0">
+                            <BellRingIcon className="size-4.5 animate-pulse" />
+                        </div>
+                        <div>
+                            <p className="text-sm font-bold text-orange-900">
+                                {pendingAssignments.length} Seller Delivery Assignment
+                                {pendingAssignments.length > 1 ? "s" : ""} Waiting
+                            </p>
+                            <p className="text-xs text-orange-800/80">
+                                Review and accept or reject your assigned delivery request
+                                {pendingAssignments.length > 1 ? "s" : ""}.
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setTab("requests")}
+                        className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                        View Request{pendingAssignments.length > 1 ? "s" : ""}
+                    </button>
+                </div>
+            )}
+
             {/* Location Status Banner */}
             <div className="bg-white rounded-2xl border border-app-border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
@@ -361,6 +548,32 @@ export default function DeliveryDashboard() {
 
             {/* Tabs + Refresh */}
             <div className="flex items-center gap-2 flex-wrap">
+                <button
+                    type="button"
+                    onClick={() => setTab("requests")}
+                    className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer ${
+                        tab === "requests"
+                            ? "bg-app-green text-white"
+                            : "bg-white text-zinc-600 hover:bg-app-cream border border-app-border"
+                    }`}
+                >
+                    <BellRingIcon
+                        className={`size-3.5 ${pendingAssignments.length > 0 ? "animate-pulse" : ""}`}
+                    />
+                    Assigned Requests
+                    <span
+                        className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            tab === "requests"
+                                ? "bg-white/20 text-white"
+                                : pendingAssignments.length > 0
+                                  ? "bg-orange-100 text-orange-800"
+                                  : "bg-zinc-100 text-zinc-600"
+                        }`}
+                    >
+                        {pendingAssignments.length}
+                    </span>
+                </button>
+
                 <button
                     type="button"
                     onClick={() => setTab("nearby")}
@@ -442,18 +655,26 @@ export default function DeliveryDashboard() {
                 <div className="text-center py-16 bg-white rounded-2xl border border-app-border px-4">
                     <PackageIcon className="size-12 text-app-border mx-auto mb-3" />
                     <p className="text-lg font-semibold text-zinc-900 mb-1">
-                        {tab === "nearby"
-                            ? "No nearby orders right now"
-                            : tab === "active"
-                              ? "No active deliveries"
-                              : "No completed deliveries"}
+                        {tab === "requests"
+                            ? "No pending delivery assignments"
+                            : tab === "nearby"
+                              ? isAvailable
+                                  ? "No nearby orders right now"
+                                  : "You are currently Inactive"
+                              : tab === "active"
+                                ? "No active deliveries"
+                                : "No completed deliveries"}
                     </p>
                     <p className="text-sm text-zinc-500 max-w-md mx-auto">
-                        {tab === "nearby"
-                            ? "When a nearby seller switches an order to Out for Delivery automatically, it will appear here with pickup and customer locations on the map."
-                            : tab === "active"
-                              ? "Accept a nearby order or wait for a seller to assign a delivery to you."
-                              : "Completed and cancelled deliveries will appear here."}
+                        {tab === "requests"
+                            ? "When a seller assigns a specific order to you, it will appear here so you can accept or reject it."
+                            : tab === "nearby"
+                              ? isAvailable
+                                  ? "When a nearby seller switches an order to Out for Delivery automatically, it will appear here with pickup and customer locations on the map."
+                                  : "Switch your status to Active above to appear in seller lists and receive nearby delivery requests."
+                              : tab === "active"
+                                ? "Accept an assigned request or a nearby order to start delivering."
+                                : "Completed and cancelled deliveries will appear here."}
                     </p>
                 </div>
             ) : (
@@ -466,7 +687,12 @@ export default function DeliveryDashboard() {
                             partnerLocation={partnerLocation}
                             defaultMapOpen={idx === 0 && tab !== "completed"}
                             acceptingId={acceptingId}
+                            rejectingId={rejectingId}
                             onAcceptOrder={handleAcceptOrder}
+                            onRejectOrder={(id) => {
+                                setRejectModal(id);
+                                setRejectReason("");
+                            }}
                             setOtpModal={setOtpModal}
                             setCancelModal={setCancelModal}
                         />
@@ -497,6 +723,54 @@ export default function DeliveryDashboard() {
                     handleComplete={handleComplete}
                     submitting={submitting}
                 />
+            )}
+
+            {/* Reject Assignment Modal */}
+            {rejectModal && (
+                <>
+                    <div
+                        className="fixed inset-0 bg-black/40 z-50"
+                        onClick={() => !submitting && setRejectModal(null)}
+                    />
+                    <div className="fixed inset-0 z-50 flex-center p-4">
+                        <div className="bg-white rounded-2xl p-6 w-full max-w-md border border-app-border shadow-xl animate-fade-in">
+                            <h3 className="text-lg font-semibold text-red-600 mb-1">
+                                Reject Delivery Assignment
+                            </h3>
+                            <p className="text-sm text-zinc-500 mb-4">
+                                The seller will be notified to assign another active delivery partner. Optionally share a brief reason:
+                            </p>
+                            <textarea
+                                value={rejectReason}
+                                onChange={(e) => setRejectReason(e.target.value)}
+                                rows={3}
+                                placeholder="Reason (optional, e.g. Currently far away, vehicle issue)..."
+                                className="w-full px-4 py-3 text-sm rounded-xl border border-app-border focus:border-red-400 outline-none resize-none mb-4"
+                            />
+                            <div className="flex items-center gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={() => {
+                                        setRejectModal(null);
+                                        setRejectReason("");
+                                    }}
+                                    className="flex-1 py-2.5 text-sm font-medium text-zinc-600 bg-zinc-100 rounded-xl hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    Back
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={handleRejectConfirm}
+                                    className="flex-1 py-2.5 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    {submitting ? "Rejecting..." : "Confirm Reject"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </>
             )}
 
             {/* Cancel Modal */}

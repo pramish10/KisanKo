@@ -21,11 +21,13 @@ import MapBoundsHelper from "../MapBoundsHelper";
 
 interface DeliveryOrderCardProps {
     order: Order;
-    tab: "nearby" | "active" | "completed";
+    tab: "requests" | "nearby" | "active" | "completed";
     partnerLocation: GeoLocation | null;
     defaultMapOpen?: boolean;
     acceptingId?: string | null;
+    rejectingId?: string | null;
     onAcceptOrder?: (orderId: string) => void;
+    onRejectOrder?: (orderId: string) => void;
     setOtpModal: (orderId: string) => void;
     setCancelModal: (orderId: string) => void;
 }
@@ -36,7 +38,9 @@ export default function DeliveryOrderCard({
     partnerLocation,
     defaultMapOpen = false,
     acceptingId,
+    rejectingId,
     onAcceptOrder,
+    onRejectOrder,
     setOtpModal,
     setCancelModal,
 }: DeliveryOrderCardProps) {
@@ -86,6 +90,7 @@ export default function DeliveryOrderCard({
     const youIcon = useMemo(() => riderMapIcon("You", true), []);
 
     const isAccepting = acceptingId === order._id;
+    const isRejecting = rejectingId === order._id;
     const shortId = order._id.slice(-6).toUpperCase();
 
     return (
@@ -98,12 +103,18 @@ export default function DeliveryOrderCard({
                     </span>
                     <span
                         className={`px-2.5 py-0.5 text-xs font-semibold rounded-full ${
-                            tab === "nearby"
-                                ? "bg-amber-100 text-amber-800"
-                                : statusColors[order.status] || "bg-zinc-100 text-zinc-600"
+                            tab === "requests"
+                                ? "bg-orange-100 text-orange-800"
+                                : tab === "nearby"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : statusColors[order.status] || "bg-zinc-100 text-zinc-600"
                         }`}
                     >
-                        {tab === "nearby" ? "Available Nearby" : order.status}
+                        {tab === "requests"
+                            ? "Assigned · Pending Approval"
+                            : tab === "nearby"
+                              ? "Available Nearby"
+                              : order.status}
                     </span>
                     {tab === "active" && order.deliveryMode && (
                         <span className="px-2 py-0.5 rounded-full bg-app-cream text-app-green text-[10px] font-semibold uppercase">
@@ -307,6 +318,52 @@ export default function DeliveryOrderCard({
             </div>
 
             {/* Footer Actions */}
+            {tab === "requests" && onAcceptOrder && onRejectOrder && (
+                <div className="px-5 py-3.5 border-t border-app-border bg-orange-50/50 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-zinc-600">
+                        The seller assigned this delivery to you. Review the route map above and accept or reject.
+                    </p>
+                    <div className="flex items-center gap-2.5">
+                        <button
+                            type="button"
+                            disabled={isAccepting || isRejecting}
+                            onClick={() => onRejectOrder(order._id)}
+                            className="px-4 py-2 text-xs sm:text-sm font-semibold bg-white hover:bg-red-50 text-red-700 border border-red-200 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                            {isRejecting ? (
+                                <>
+                                    <Loader2Icon className="size-4 animate-spin" />
+                                    Rejecting...
+                                </>
+                            ) : (
+                                <>
+                                    <XCircleIcon className="size-4" />
+                                    Reject Delivery
+                                </>
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={isAccepting || isRejecting}
+                            onClick={() => onAcceptOrder(order._id)}
+                            className="px-5 py-2 text-xs sm:text-sm font-semibold bg-app-green hover:bg-app-green-light text-white rounded-xl transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        >
+                            {isAccepting ? (
+                                <>
+                                    <Loader2Icon className="size-4 animate-spin" />
+                                    Accepting...
+                                </>
+                            ) : (
+                                <>
+                                    <CheckCircleIcon className="size-4" />
+                                    Accept Delivery
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {tab === "nearby" && onAcceptOrder && (
                 <div className="px-5 py-3.5 border-t border-app-border bg-app-cream/30 flex flex-wrap items-center justify-between gap-3">
                     <p className="text-xs text-zinc-600">

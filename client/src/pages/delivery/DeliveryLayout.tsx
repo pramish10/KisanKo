@@ -27,6 +27,7 @@ export default function DeliveryLayout() {
 
     const displayName = deliveryPartner?.name || "Delivery Partner";
     const displayEmail = deliveryPartner?.email || "";
+    const isPartnerAvailable = deliveryPartner?.isAvailable !== false;
     const vehicleLabel = deliveryPartner?.vehicleType
         ? deliveryPartner.vehicleType.charAt(0).toUpperCase() +
           deliveryPartner.vehicleType.slice(1)
@@ -78,6 +79,21 @@ export default function DeliveryLayout() {
                     </div>
 
                     <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+                        <span
+                            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                                isPartnerAvailable
+                                    ? "bg-green-50 text-green-700 border-green-200"
+                                    : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                            }`}
+                        >
+                            <span
+                                className={`size-2 rounded-full ${
+                                    isPartnerAvailable ? "bg-green-500 animate-pulse" : "bg-zinc-400"
+                                }`}
+                            />
+                            {isPartnerAvailable ? "Active" : "Inactive"}
+                        </span>
+
                         {/* Notification Bell near Profile */}
                         <NotificationBell role="delivery" />
 

@@ -15,6 +15,7 @@ export interface IDeliveryPartner extends Document {
     vehicleType: "bike" | "scooter" | "car";
     location: IDeliveryPartnerLocation;
     isActive: boolean;
+    isAvailable: boolean;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -37,6 +38,7 @@ const deliveryPartnerSchema = new Schema<IDeliveryPartner>(
             updatedAt: { type: Date, default: null },
         },
         isActive: { type: Boolean, default: true },
+        isAvailable: { type: Boolean, default: true },
     },
     { timestamps: true }
 );

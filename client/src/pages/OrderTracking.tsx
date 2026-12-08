@@ -21,9 +21,11 @@ import "leaflet/dist/leaflet.css";
 import { useAppContext } from "../context/AppContext";
 import { statusColors } from "../assets/assets";
 import { triggerNotificationsRefresh } from "../utils/notifications";
-import { customerMapIcon, riderMapIcon, sellerMapIcon } from "../utils/mapIcons";
+import { customerMapIcon, riderMapIcon } from "../utils/mapIcons";
 import MapBoundsHelper from "../components/MapBoundsHelper";
 import Loading from "../components/Loading";
+
+const CANCELLABLE_STATUSES = new Set(["Placed", "Confirmed", "Packed"]);
 
 const CANCEL_REASONS = [
     "Changed my mind",
@@ -70,6 +72,16 @@ const OrderTracking = () => {
             fetchUserOrders();
         }
     }, [authLoading, user, navigate, orders.length, fetchUserOrders]);
+
+    const currentOrderStatus = orders.find((o) => o._id === id)?.status;
+
+    useEffect(() => {
+        if (!user || currentOrderStatus !== "Out for Delivery") return;
+        const interval = window.setInterval(() => {
+            fetchUserOrders();
+        }, 15000);
+        return () => window.clearInterval(interval);
+    }, [user, currentOrderStatus, fetchUserOrders]);
 
     if (authLoading) return <Loading />;
     if (!user) return null;
@@ -125,6 +137,11 @@ const OrderTracking = () => {
 
     const handleCancelOrder = async () => {
         if (!order) return;
+        if (!CANCELLABLE_STATUSES.has(order.status)) {
+            toast.error("Orders that are out for delivery cannot be cancelled");
+            setCancelModalOpen(false);
+            return;
+        }
         const finalReason =
             selectedReason === "Other" ? customReason.trim() : selectedReason;
 
@@ -142,6 +159,8 @@ const OrderTracking = () => {
                 setCustomReason("");
                 setSelectedReason(CANCEL_REASONS[0]);
             } else {
+                await fetchUserOrders();
+                setCancelModalOpen(false);
                 toast.error(data.message || "Failed to cancel order");
             }
         } catch (error) {
@@ -185,20 +204,22 @@ const OrderTracking = () => {
         order.shippingAddress.lng,
     ];
     const isActiveDelivery = order.status !== "Delivered" && order.status !== "Cancelled";
-    const pickupCoords: [number, number] | null =
-        order.pickupLocation?.lat && order.pickupLocation?.lng
-            ? [order.pickupLocation.lat, order.pickupLocation.lng]
-            : null;
+    const isOutForDelivery = order.status === "Out for Delivery";
+    const isRiderConfirmed =
+        Boolean(order.deliveryPartner) && order.assignmentStatus !== "pending";
+    const canCancelOrder = CANCELLABLE_STATUSES.has(order.status);
     const riderCoords: [number, number] | null =
-        order.liveLocation?.lat && order.liveLocation?.lng
-            ? [order.liveLocation.lat, order.liveLocation.lng]
-            : order.deliveryPartner?.location?.lat && order.deliveryPartner?.location?.lng
-              ? [order.deliveryPartner.location.lat, order.deliveryPartner.location.lng]
-              : null;
+        isOutForDelivery && isRiderConfirmed
+            ? order.liveLocation?.lat && order.liveLocation?.lng
+                ? [order.liveLocation.lat, order.liveLocation.lng]
+                : order.deliveryPartner?.location?.lat && order.deliveryPartner?.location?.lng
+                  ? [order.deliveryPartner.location.lat, order.deliveryPartner.location.lng]
+                  : null
+            : null;
+    const canViewRiderLocation = isOutForDelivery && isRiderConfirmed && Boolean(riderCoords);
 
     const mapPoints: [number, number][] = [destCoords];
-    if (pickupCoords) mapPoints.push(pickupCoords);
-    if (isActiveDelivery && order.deliveryPartner && riderCoords) mapPoints.push(riderCoords);
+    if (canViewRiderLocation && riderCoords) mapPoints.push(riderCoords);
 
     return (
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16 animate-fade-in">
@@ -280,67 +301,80 @@ const OrderTracking = () => {
                         </div>
                     )}
 
-                    {/* Leaflet Live Tracking Map */}
-                    <div className="bg-white rounded-xl border border-app-border overflow-hidden h-72 sm:h-80 relative z-0">
-                        <MapContainer
-                            center={destCoords}
-                            zoom={14}
-                            scrollWheelZoom={false}
-                            className="h-full w-full"
-                        >
-                            <TileLayer
-                                attribution="&copy; OpenStreetMap contributors"
-                                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                            />
-                            <MapBoundsHelper points={mapPoints} />
-
-                            <Marker
-                                position={destCoords}
-                                icon={customerMapIcon(order.shippingAddress.label || "Destination")}
+                    {/* Leaflet Live Tracking Map (Customer Destination + Rider Only after Out for Delivery) */}
+                    <div className="bg-white rounded-xl border border-app-border overflow-hidden">
+                        <div className="px-4 py-2.5 border-b border-app-border bg-app-cream/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-3 flex-wrap">
+                                <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700">
+                                    <span className="size-2.5 rounded-full bg-orange-600" />
+                                    Your Delivery Location
+                                </span>
+                                {canViewRiderLocation && (
+                                    <span className="inline-flex items-center gap-1.5 font-medium text-teal-800">
+                                        <span className="size-2.5 rounded-full bg-teal-600 animate-pulse" />
+                                        Delivery Rider (Live)
+                                    </span>
+                                )}
+                            </div>
+                            {!isOutForDelivery && isActiveDelivery && (
+                                <span className="text-[11px] text-app-text-light">
+                                    Live rider location unlocks once marked Out for Delivery
+                                </span>
+                            )}
+                            {isOutForDelivery && !canViewRiderLocation && (
+                                <span className="text-[11px] text-amber-700 font-medium">
+                                    Waiting for delivery partner confirmation
+                                </span>
+                            )}
+                        </div>
+                        <div className="h-72 sm:h-80 relative z-0">
+                            <MapContainer
+                                center={destCoords}
+                                zoom={14}
+                                scrollWheelZoom={false}
+                                className="h-full w-full"
                             >
-                                <Popup>
-                                    <strong>{order.shippingAddress.label}</strong>
-                                    <br />
-                                    {order.shippingAddress.address}, {order.shippingAddress.city}
-                                </Popup>
-                            </Marker>
+                                <TileLayer
+                                    attribution="&copy; OpenStreetMap contributors"
+                                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                                />
+                                <MapBoundsHelper points={mapPoints} />
 
-                            {pickupCoords && order.pickupLocation && (
                                 <Marker
-                                    position={pickupCoords}
-                                    icon={sellerMapIcon(order.pickupLocation.shopName)}
+                                    position={destCoords}
+                                    icon={customerMapIcon(order.shippingAddress.label || "Destination")}
                                 >
                                     <Popup>
-                                        <strong>{order.pickupLocation.shopName}</strong>
+                                        <strong>{order.shippingAddress.label}</strong>
                                         <br />
-                                        {order.pickupLocation.address}
+                                        {order.shippingAddress.address}, {order.shippingAddress.city}
                                     </Popup>
                                 </Marker>
-                            )}
 
-                            {isActiveDelivery && order.deliveryPartner && riderCoords && (
-                                <>
-                                    <Marker
-                                        position={riderCoords}
-                                        icon={riderMapIcon(order.deliveryPartner.name, true)}
-                                    >
-                                        <Popup>
-                                            <strong>{order.deliveryPartner.name}</strong>
-                                            <br />
-                                            Delivery Partner · On the way
-                                        </Popup>
-                                    </Marker>
-                                    <Polyline
-                                        positions={[riderCoords, destCoords]}
-                                        pathOptions={{
-                                            color: "#f97316",
-                                            weight: 3,
-                                            dashArray: "6 6",
-                                        }}
-                                    />
-                                </>
-                            )}
-                        </MapContainer>
+                                {canViewRiderLocation && order.deliveryPartner && riderCoords && (
+                                    <>
+                                        <Marker
+                                            position={riderCoords}
+                                            icon={riderMapIcon(order.deliveryPartner.name, true)}
+                                        >
+                                            <Popup>
+                                                <strong>{order.deliveryPartner.name}</strong>
+                                                <br />
+                                                Delivery Partner · On the way
+                                            </Popup>
+                                        </Marker>
+                                        <Polyline
+                                            positions={[riderCoords, destCoords]}
+                                            pathOptions={{
+                                                color: "#f97316",
+                                                weight: 3,
+                                                dashArray: "6 6",
+                                            }}
+                                        />
+                                    </>
+                                )}
+                            </MapContainer>
+                        </div>
                     </div>
 
                     {/* Delivery Progress Timeline */}
@@ -410,7 +444,7 @@ const OrderTracking = () => {
                     </div>
 
                     {/* Delivery Partner Card */}
-                    {order.deliveryPartner ? (
+                    {order.deliveryPartner && isRiderConfirmed && (isOutForDelivery || order.status === "Delivered") ? (
                         <div className="bg-white rounded-xl border border-app-border p-4 flex items-center justify-between gap-4">
                             <div className="flex items-center gap-3">
                                 <div className="size-10 rounded-lg bg-app-green text-white font-bold text-sm flex-center">
@@ -435,17 +469,21 @@ const OrderTracking = () => {
                                 </a>
                             )}
                         </div>
-                    ) : order.status === "Out for Delivery" && order.deliveryMode === "auto" ? (
+                    ) : isOutForDelivery ? (
                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center gap-3">
                             <div className="size-9 rounded-lg bg-amber-100 text-amber-700 flex-center shrink-0">
                                 <TruckIcon className="size-4 animate-pulse" />
                             </div>
                             <div>
                                 <p className="text-sm font-bold text-amber-900">
-                                    Finding Nearby Delivery Partner
+                                    {order.assignmentStatus === "pending"
+                                        ? "Waiting for Delivery Partner Confirmation"
+                                        : "Finding Delivery Partner"}
                                 </p>
                                 <p className="text-xs text-amber-800/80 mt-0.5">
-                                    Your order is packed and broadcast to nearby delivery partners. You&apos;ll be notified as soon as a rider accepts.
+                                    {order.assignmentStatus === "pending"
+                                        ? "A delivery partner has been requested. Live rider tracking will appear here as soon as they accept."
+                                        : "Your order is marked for delivery. Live rider tracking will appear as soon as a rider accepts."}
                                 </p>
                             </div>
                         </div>
@@ -479,7 +517,7 @@ const OrderTracking = () => {
                                 Reorder Items
                             </button>
 
-                            {isActiveDelivery && (
+                            {canCancelOrder ? (
                                 <button
                                     type="button"
                                     onClick={() => setCancelModalOpen(true)}
@@ -488,7 +526,11 @@ const OrderTracking = () => {
                                     <XCircleIcon className="size-3.5" />
                                     Cancel Order
                                 </button>
-                            )}
+                            ) : order.status === "Out for Delivery" ? (
+                                <p className="text-[11px] text-app-text-light text-center pt-1">
+                                    Orders cannot be cancelled once out for delivery.
+                                </p>
+                            ) : null}
                         </div>
                     </div>
 
@@ -583,7 +625,7 @@ const OrderTracking = () => {
             </div>
 
             {/* Cancel Order Modal */}
-            {cancelModalOpen && (
+            {cancelModalOpen && canCancelOrder && (
                 <>
                     <div
                         className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50"

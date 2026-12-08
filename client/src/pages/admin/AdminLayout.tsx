@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import {
     BarChart3Icon,
     LogOutIcon,
+    MapIcon,
     ShieldCheckIcon,
     ShoppingBagIcon,
     StoreIcon,
@@ -16,6 +17,7 @@ export default function AdminLayout() {
 
     const adminLinks = [
         { to: "/admin", label: "Overview", icon: BarChart3Icon },
+        { to: "/admin/live-map", label: "Live Map", icon: MapIcon },
         { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon },
         { to: "/admin/users", label: "Users", icon: UsersIcon },
         { to: "/admin/sellers", label: "Sellers", icon: StoreIcon },

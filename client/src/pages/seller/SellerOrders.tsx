@@ -409,8 +409,40 @@ export default function SellerOrders() {
                                                             )}
                                                         </div>
 
-                                                        {order.deliveryPartner ? (
-                                                            <div className="text-xs text-zinc-700 flex items-center gap-1.5">
+                                                        {order.deliveryPartner &&
+                                                        order.assignmentStatus === "pending" ? (
+                                                            <div className="space-y-1.5">
+                                                                <p className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
+                                                                    <RadioIcon className="size-3 animate-pulse shrink-0" />
+                                                                    Awaiting acceptance from{" "}
+                                                                    {order.deliveryPartner.name}
+                                                                </p>
+                                                                <div className="flex items-center gap-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            setDispatchOrder(order)
+                                                                        }
+                                                                        className="px-2.5 py-1 rounded-lg border border-app-green/40 bg-app-green/5 text-app-green hover:bg-app-green hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                                                    >
+                                                                        Reassign Partner
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={isSaving}
+                                                                        onClick={() =>
+                                                                            handleCancelActiveOrder(
+                                                                                order
+                                                                            )
+                                                                        }
+                                                                        className="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                                                    >
+                                                                        Cancel
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        ) : order.deliveryPartner ? (
+                                                            <div className="text-xs text-zinc-700 flex items-center gap-1.5 flex-wrap">
                                                                 <UserCheckIcon className="size-3.5 text-app-green shrink-0" />
                                                                 <span className="font-medium">
                                                                     {order.deliveryPartner.name}
@@ -423,6 +455,39 @@ export default function SellerOrders() {
                                                                     }
                                                                     )
                                                                 </span>
+                                                                <span className="px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 text-[10px] font-semibold">
+                                                                    Accepted
+                                                                </span>
+                                                            </div>
+                                                        ) : order.assignmentStatus === "rejected" ? (
+                                                            <div className="space-y-1.5">
+                                                                <p className="text-[11px] text-red-600 font-semibold flex items-center gap-1">
+                                                                    <XCircleIcon className="size-3 shrink-0" />
+                                                                    Rejected by rider — assign another partner
+                                                                </p>
+                                                                <div className="flex items-center gap-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            setDispatchOrder(order)
+                                                                        }
+                                                                        className="px-2.5 py-1 rounded-lg border border-app-green/40 bg-app-green/5 text-app-green hover:bg-app-green hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                                                    >
+                                                                        Assign Another Partner
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={isSaving}
+                                                                        onClick={() =>
+                                                                            handleCancelActiveOrder(
+                                                                                order
+                                                                            )
+                                                                        }
+                                                                        className="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                                                    >
+                                                                        Cancel
+                                                                    </button>
+                                                                </div>
                                                             </div>
                                                         ) : (
                                                             <div className="space-y-1.5">

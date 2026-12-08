@@ -8,6 +8,8 @@ import {
     deliveryLogout,
     getDeliveryOrders,
     isDeliveryAuth,
+    rejectAssignedOrder,
+    updateDeliveryAvailability,
     updateDeliveryLocation,
     updateDeliveryProfile,
 } from "../controllers/deliveryController.js";
@@ -20,9 +22,11 @@ deliveryRouter.get("/is-auth", authDelivery, isDeliveryAuth);
 deliveryRouter.get("/logout", deliveryLogout);
 deliveryRouter.put("/profile", authDelivery, updateDeliveryProfile);
 deliveryRouter.put("/password", authDelivery, changeDeliveryPassword);
+deliveryRouter.put("/availability", authDelivery, updateDeliveryAvailability);
 deliveryRouter.put("/location", authDelivery, updateDeliveryLocation);
 deliveryRouter.get("/orders", authDelivery, getDeliveryOrders);
 deliveryRouter.post("/orders/:orderId/accept", authDelivery, acceptNearbyOrder);
+deliveryRouter.post("/orders/:orderId/reject", authDelivery, rejectAssignedOrder);
 deliveryRouter.post("/orders/:orderId/deliver", authDelivery, completeDeliveryOrder);
 deliveryRouter.post("/orders/:orderId/cancel", authDelivery, cancelDeliveryOrder);
 

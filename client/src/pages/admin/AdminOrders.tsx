@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+    MapIcon,
     MapPinIcon,
     RefreshCwIcon,
     SearchIcon,
@@ -9,6 +10,7 @@ import {
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
 import AdminProfileModal from "../../components/admin/AdminProfileModal";
+import AdminLocationMapModal from "../../components/admin/AdminLocationMapModal";
 import { statusColors } from "../../assets/assets";
 import { normalizeBackendOrder, useAppContext } from "../../context/AppContext";
 import type { Order } from "../../types";
@@ -32,6 +34,7 @@ export default function AdminOrders() {
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
     const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+    const [mapOrderId, setMapOrderId] = useState<string | null>(null);
 
     const fetchOrders = useCallback(
         async (showRefreshSpinner = false) => {
@@ -218,6 +221,7 @@ export default function AdminOrders() {
                                     <th className="px-6 py-3.5">Total</th>
                                     <th className="px-6 py-3.5">Status</th>
                                     <th className="px-6 py-3.5">Placed</th>
+                                    <th className="px-6 py-3.5 text-right">Map</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-app-border">
@@ -328,6 +332,16 @@ export default function AdminOrders() {
                                             <td className="px-6 py-4 text-xs text-zinc-500 whitespace-nowrap">
                                                 {new Date(order.createdAt).toLocaleString()}
                                             </td>
+                                            <td className="px-6 py-4 text-right whitespace-nowrap">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMapOrderId(order._id)}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-app-border bg-white hover:border-app-green hover:text-app-green text-xs font-semibold text-zinc-700 transition-colors cursor-pointer"
+                                                >
+                                                    <MapIcon className="size-3.5" />
+                                                    Live Map
+                                                </button>
+                                            </td>
                                         </tr>
                                     );
                                 })}
@@ -341,6 +355,20 @@ export default function AdminOrders() {
                 role="customer"
                 profileId={selectedCustomerId}
                 onClose={() => setSelectedCustomerId(null)}
+            />
+
+            <AdminLocationMapModal
+                target={
+                    mapOrderId && orders.find((o) => o._id === mapOrderId)
+                        ? {
+                              kind: "order",
+                              order: orders.find((o) => o._id === mapOrderId)!,
+                          }
+                        : null
+                }
+                onClose={() => setMapOrderId(null)}
+                onRefresh={() => fetchOrders(true)}
+                refreshing={refreshing}
             />
         </div>
     );

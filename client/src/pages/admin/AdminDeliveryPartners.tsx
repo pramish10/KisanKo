@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
     MailIcon,
+    MapIcon,
     PhoneIcon,
     PlusIcon,
     SearchIcon,
@@ -12,7 +13,11 @@ import {
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
 import AdminProfileModal from "../../components/admin/AdminProfileModal";
+import AdminLocationMapModal, {
+    type AdminLocationMapTarget,
+} from "../../components/admin/AdminLocationMapModal";
 import { useAppContext } from "../../context/AppContext";
+import type { GeoLocation } from "../../types";
 
 interface ManagedDeliveryPartner {
     _id: string;
@@ -20,7 +25,9 @@ interface ManagedDeliveryPartner {
     email: string;
     phone: string;
     vehicleType: "bike" | "scooter" | "car";
+    location?: GeoLocation;
     isActive: boolean;
+    isAvailable?: boolean;
     createdAt: string;
 }
 
@@ -35,6 +42,8 @@ export default function AdminDeliveryPartners() {
     const [busyId, setBusyId] = useState<string | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<ManagedDeliveryPartner | null>(null);
     const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null);
+    const [mapPartnerId, setMapPartnerId] = useState<string | null>(null);
+    const [refreshingMap, setRefreshingMap] = useState(false);
     const [form, setForm] = useState({
         name: "",
         email: "",
@@ -257,15 +266,26 @@ export default function AdminDeliveryPartners() {
                                         </p>
                                     </div>
                                 </button>
-                                <span
-                                    className={`px-2.5 py-1 text-[10px] font-semibold rounded-full shrink-0 ${
-                                        p.isActive
-                                            ? "bg-green-100 text-green-700"
-                                            : "bg-red-100 text-red-700"
-                                    }`}
-                                >
-                                    {p.isActive ? "Active" : "Inactive"}
-                                </span>
+                                <div className="flex flex-col items-end gap-1 shrink-0">
+                                    <span
+                                        className={`px-2.5 py-0.5 text-[10px] font-semibold rounded-full ${
+                                            p.isActive
+                                                ? "bg-green-100 text-green-700"
+                                                : "bg-red-100 text-red-700"
+                                        }`}
+                                    >
+                                        {p.isActive ? "Account Active" : "Suspended"}
+                                    </span>
+                                    <span
+                                        className={`px-2 py-0.5 text-[10px] font-semibold rounded-full ${
+                                            p.isAvailable !== false
+                                                ? "bg-teal-100 text-teal-800"
+                                                : "bg-zinc-200 text-zinc-600"
+                                        }`}
+                                    >
+                                        {p.isAvailable !== false ? "Rider Active" : "Rider Inactive"}
+                                    </span>
+                                </div>
                             </div>
 
                             <div className="space-y-1.5 text-sm text-zinc-600">
@@ -282,6 +302,14 @@ export default function AdminDeliveryPartners() {
                             </div>
 
                             <div className="flex items-center gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setMapPartnerId(p._id)}
+                                    className="px-3 py-2 text-xs font-semibold rounded-lg border border-app-border text-zinc-700 hover:border-app-green hover:text-app-green transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                    <MapIcon className="size-3.5" />
+                                    Live Map
+                                </button>
                                 <button
                                     type="button"
                                     disabled={busyId === p._id}
@@ -465,6 +493,40 @@ export default function AdminDeliveryPartners() {
                 profileId={selectedPartnerId}
                 onClose={() => setSelectedPartnerId(null)}
                 onPasswordChanged={refreshPartners}
+            />
+
+            <AdminLocationMapModal
+                target={(() => {
+                    if (!mapPartnerId) return null;
+                    const p = partners.find((item) => item._id === mapPartnerId);
+                    if (!p) return null;
+                    const target: AdminLocationMapTarget = {
+                        kind: "person",
+                        role: "delivery",
+                        name: p.name,
+                        subtitle: `${p.vehicleType} • ${p.email}`,
+                        phone: p.phone,
+                        isAvailable: p.isAvailable !== false,
+                        points: [
+                            {
+                                id: p._id,
+                                label: p.name,
+                                address: p.location?.address || "Kathmandu, Nepal",
+                                lat: p.location?.lat ?? 27.7172,
+                                lng: p.location?.lng ?? 85.324,
+                                updatedAt: p.location?.updatedAt || null,
+                            },
+                        ],
+                    };
+                    return target;
+                })()}
+                onClose={() => setMapPartnerId(null)}
+                onRefresh={async () => {
+                    setRefreshingMap(true);
+                    await refreshPartners();
+                    setRefreshingMap(false);
+                }}
+                refreshing={refreshingMap}
             />
         </div>
     );

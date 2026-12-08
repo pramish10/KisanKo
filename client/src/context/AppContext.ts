@@ -40,6 +40,7 @@ export interface RawBackendOrder {
     };
     deliveryPartner?: DeliveryPartner | string | null;
     deliveryMode?: "" | "manual" | "auto";
+    assignmentStatus?: "" | "pending" | "accepted" | "rejected";
     nearbyRadiusKm?: number;
     acceptedAt?: string | null;
     distanceToPickupKm?: number;
@@ -120,6 +121,7 @@ export const normalizeBackendOrder = (raw: RawBackendOrder): Order => {
         total,
         status: raw.status || "Placed",
         deliveryMode: raw.deliveryMode || "",
+        assignmentStatus: raw.assignmentStatus || "",
         nearbyRadiusKm: Number(raw.nearbyRadiusKm ?? 15),
         acceptedAt: raw.acceptedAt || null,
         distanceToPickupKm:

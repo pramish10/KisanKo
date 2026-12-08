@@ -102,6 +102,7 @@ export interface DeliveryPartner {
     activeDeliveries?: number;
     distanceKm?: number;
     isActive: boolean;
+    isAvailable?: boolean;
     createdAt?: string | null;
     updatedAt?: string | null;
 }
@@ -136,6 +137,7 @@ export interface Order {
     total: number;
     status: string;
     deliveryMode?: "" | "manual" | "auto";
+    assignmentStatus?: "" | "pending" | "accepted" | "rejected";
     nearbyRadiusKm?: number;
     acceptedAt?: string | null;
     distanceToPickupKm?: number;

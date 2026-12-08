@@ -23,6 +23,7 @@ const buildEnvDeliveryProfile = (email: string) => ({
     vehicleType: "bike" as const,
     location: { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
     isActive: true,
+    isAvailable: true,
     createdAt: null,
 });
 
@@ -102,6 +103,7 @@ export const deliveryLogin = async (req: Request, res: Response): Promise<void> 
                             vehicleType: partner.vehicleType,
                             location: partner.location || { ...DEFAULT_PARTNER_LOCATION, updatedAt: null },
                             isActive: partner.isActive,
+                            isAvailable: partner.isAvailable !== false,
                             createdAt: partner.createdAt,
                         },
                     });
@@ -154,16 +156,37 @@ export const isDeliveryAuth = async (req: Request, res: Response): Promise<void>
         const { deliveryId, deliveryEmail, isEnvDelivery } = req.body;
 
         if (deliveryId) {
-            const partner = await DeliveryPartner.findById(deliveryId).select("-password");
+            const partner = await DeliveryPartner.findById(deliveryId).select("-password").lean();
             if (!partner) {
                 res.json({ success: false, message: "Delivery partner not found" });
                 return;
             }
-            res.json({ success: true, partner });
+            res.json({
+                success: true,
+                partner: {
+                    ...partner,
+                    isAvailable: partner.isAvailable !== false,
+                },
+            });
             return;
         }
 
         if (isEnvDelivery && deliveryEmail) {
+            const existing = await DeliveryPartner.findOne({
+                email: String(deliveryEmail).toLowerCase(),
+            })
+                .select("-password")
+                .lean();
+            if (existing) {
+                res.json({
+                    success: true,
+                    partner: {
+                        ...existing,
+                        isAvailable: existing.isAvailable !== false,
+                    },
+                });
+                return;
+            }
             res.json({ success: true, partner: buildEnvDeliveryProfile(deliveryEmail) });
             return;
         }
@@ -393,6 +416,48 @@ export const deliveryLogout = async (_req: Request, res: Response): Promise<void
     }
 };
 
+// Update Delivery Partner Availability Status (Active / Inactive) : PUT /api/delivery/availability
+export const updateDeliveryAvailability = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const partner = await resolveOrEnsurePartnerDoc(req);
+        if (!partner) {
+            res.json({ success: false, message: "Not Authorized" });
+            return;
+        }
+
+        const nextAvailable =
+            typeof req.body?.isAvailable === "boolean"
+                ? req.body.isAvailable
+                : !(partner.isAvailable !== false);
+
+        partner.isAvailable = nextAvailable;
+        await partner.save();
+
+        res.json({
+            success: true,
+            message: nextAvailable
+                ? "Status set to Active — sellers can now assign deliveries to you"
+                : "Status set to Inactive — you are hidden from seller assignment lists",
+            isAvailable: partner.isAvailable,
+            partner: {
+                _id: partner._id,
+                name: partner.name,
+                email: partner.email,
+                phone: partner.phone,
+                vehicleType: partner.vehicleType,
+                location: partner.location,
+                isActive: partner.isActive,
+                isAvailable: partner.isAvailable,
+                createdAt: partner.createdAt,
+            },
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
 // Update Delivery Partner Live Location : PUT /api/delivery/location
 export const updateDeliveryLocation = async (req: Request, res: Response): Promise<void> => {
     try {
@@ -424,11 +489,12 @@ export const updateDeliveryLocation = async (req: Request, res: Response): Promi
         };
         await partner.save();
 
-        // Sync liveLocation to this partner's active Out for Delivery orders
+        // Sync liveLocation to this partner's accepted active Out for Delivery orders
         await Order.updateMany(
             {
                 deliveryPartner: partner._id,
                 status: "Out for Delivery",
+                assignmentStatus: { $ne: "pending" },
             },
             {
                 $set: {
@@ -479,28 +545,45 @@ export const getDeliveryOrders = async (req: Request, res: Response): Promise<vo
               ? partner.location.lng
               : DEFAULT_PARTNER_LOCATION.lng;
 
-        const [assignedDocs, openAutoDocs] = await Promise.all([
+        const isPartnerAvailable = partner.isAvailable !== false;
+
+        const [pendingDocs, assignedDocs, openAutoDocs] = await Promise.all([
             Order.find({
                 deliveryPartner: partner._id,
+                status: "Out for Delivery",
+                assignmentStatus: "pending",
                 $or: [{ paymentType: "COD" }, { isPaid: true }],
             })
                 .select("-deliveryOtp")
                 .populate("items.product address")
                 .populate("userId", "name email phone")
-                .populate("deliveryPartner", "name email phone vehicleType location isActive")
+                .populate("deliveryPartner", "name email phone vehicleType location isActive isAvailable")
                 .sort({ updatedAt: -1 })
                 .lean(),
             Order.find({
-                status: "Out for Delivery",
-                deliveryMode: "auto",
-                deliveryPartner: null,
+                deliveryPartner: partner._id,
+                assignmentStatus: { $ne: "pending" },
                 $or: [{ paymentType: "COD" }, { isPaid: true }],
             })
                 .select("-deliveryOtp")
                 .populate("items.product address")
                 .populate("userId", "name email phone")
-                .sort({ createdAt: -1 })
+                .populate("deliveryPartner", "name email phone vehicleType location isActive isAvailable")
+                .sort({ updatedAt: -1 })
                 .lean(),
+            isPartnerAvailable
+                ? Order.find({
+                      status: "Out for Delivery",
+                      deliveryMode: "auto",
+                      deliveryPartner: null,
+                      $or: [{ paymentType: "COD" }, { isPaid: true }],
+                  })
+                      .select("-deliveryOtp")
+                      .populate("items.product address")
+                      .populate("userId", "name email phone")
+                      .sort({ createdAt: -1 })
+                      .lean()
+                : Promise.resolve([]),
         ]);
 
         const enrichOrderWithDistances = (ord: Record<string, unknown>) => {
@@ -558,18 +641,24 @@ export const getDeliveryOrders = async (req: Request, res: Response): Promise<vo
             })
             .sort((a, b) => a.distanceToPickupKm - b.distanceToPickupKm);
 
+        const pendingAssignments = pendingDocs.map((doc) =>
+            enrichOrderWithDistances(doc as unknown as Record<string, unknown>)
+        );
+
         const assignedOrders = assignedDocs.map((doc) =>
             enrichOrderWithDistances(doc as unknown as Record<string, unknown>)
         );
 
         res.json({
             success: true,
+            isAvailable: isPartnerAvailable,
             partnerLocation: {
                 address: partner.location?.address || DEFAULT_PARTNER_LOCATION.address,
                 lat: partnerLat,
                 lng: partnerLng,
                 updatedAt: partner.location?.updatedAt || null,
             },
+            pendingAssignments,
             nearbyOrders,
             assignedOrders,
         });
@@ -580,7 +669,7 @@ export const getDeliveryOrders = async (req: Request, res: Response): Promise<vo
     }
 };
 
-// Accept a Nearby Auto-Dispatched Order : POST /api/delivery/orders/:orderId/accept
+// Accept a Pending Manual Assignment OR Nearby Auto-Dispatched Order : POST /api/delivery/orders/:orderId/accept
 export const acceptNearbyOrder = async (req: Request, res: Response): Promise<void> => {
     try {
         const { orderId } = req.params;
@@ -599,16 +688,17 @@ export const acceptNearbyOrder = async (req: Request, res: Response): Promise<vo
             : DEFAULT_PARTNER_LOCATION.lng;
         const now = new Date();
 
-        const updatedOrder = await Order.findOneAndUpdate(
+        // 1. Check if this is a pending manual assignment specifically for this partner
+        let updatedOrder = await Order.findOneAndUpdate(
             {
                 _id: orderId,
                 status: "Out for Delivery",
-                deliveryMode: "auto",
-                deliveryPartner: null,
+                deliveryPartner: partner._id,
+                assignmentStatus: "pending",
             },
             {
                 $set: {
-                    deliveryPartner: partner._id,
+                    assignmentStatus: "accepted",
                     acceptedAt: now,
                     liveLocation: {
                         lat: partnerLat,
@@ -620,7 +710,7 @@ export const acceptNearbyOrder = async (req: Request, res: Response): Promise<vo
                     statusHistory: {
                         status: "Out for Delivery",
                         timestamp: now.toISOString(),
-                        note: `Accepted by nearby delivery partner ${partner.name}`,
+                        note: `Delivery assignment accepted by ${partner.name}`,
                     },
                 },
             },
@@ -629,7 +719,54 @@ export const acceptNearbyOrder = async (req: Request, res: Response): Promise<vo
             .select("-deliveryOtp")
             .populate("items.product address")
             .populate("userId", "name email phone")
-            .populate("deliveryPartner", "name email phone vehicleType location isActive");
+            .populate("deliveryPartner", "name email phone vehicleType location isActive isAvailable");
+
+        let wasManualAssignment = Boolean(updatedOrder);
+
+        // 2. Otherwise check if this is an open auto-dispatched nearby order
+        if (!updatedOrder) {
+            if (partner.isAvailable === false) {
+                res.json({
+                    success: false,
+                    message: "Switch your status to Active before accepting nearby orders.",
+                });
+                return;
+            }
+
+            updatedOrder = await Order.findOneAndUpdate(
+                {
+                    _id: orderId,
+                    status: "Out for Delivery",
+                    deliveryMode: "auto",
+                    deliveryPartner: null,
+                },
+                {
+                    $set: {
+                        deliveryPartner: partner._id,
+                        assignmentStatus: "accepted",
+                        acceptedAt: now,
+                        liveLocation: {
+                            lat: partnerLat,
+                            lng: partnerLng,
+                            updatedAt: now.toISOString(),
+                        },
+                    },
+                    $push: {
+                        statusHistory: {
+                            status: "Out for Delivery",
+                            timestamp: now.toISOString(),
+                            note: `Accepted by nearby delivery partner ${partner.name}`,
+                        },
+                    },
+                },
+                { new: true }
+            )
+                .select("-deliveryOtp")
+                .populate("items.product address")
+                .populate("userId", "name email phone")
+                .populate("deliveryPartner", "name email phone vehicleType location isActive isAvailable");
+            wasManualAssignment = false;
+        }
 
         if (!updatedOrder) {
             res.json({
@@ -657,7 +794,9 @@ export const acceptNearbyOrder = async (req: Request, res: Response): Promise<vo
             createNotification({
                 recipientRole: "seller",
                 recipientId: updatedOrder.sellerId || "broadcast",
-                title: "Order Accepted by Delivery Partner",
+                title: wasManualAssignment
+                    ? "Delivery Assignment Accepted"
+                    : "Order Accepted by Delivery Partner",
                 message: `${partner.name} accepted order #${shortId} for pickup and delivery.`,
                 type: "delivery",
                 link: "/seller/orders",
@@ -668,6 +807,79 @@ export const acceptNearbyOrder = async (req: Request, res: Response): Promise<vo
             success: true,
             message: "Order accepted! Head to the seller location for pickup.",
             order: updatedOrder,
+        });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// Reject a Pending Manual Delivery Assignment : POST /api/delivery/orders/:orderId/reject
+export const rejectAssignedOrder = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { orderId } = req.params;
+        const { reason } = req.body || {};
+        const partner = await resolveOrEnsurePartnerDoc(req);
+
+        if (!partner) {
+            res.json({ success: false, message: "Not Authorized" });
+            return;
+        }
+
+        const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+        const now = new Date();
+
+        const updatedOrder = await Order.findOneAndUpdate(
+            {
+                _id: orderId,
+                status: "Out for Delivery",
+                deliveryPartner: partner._id,
+                assignmentStatus: "pending",
+            },
+            {
+                $set: {
+                    deliveryPartner: null,
+                    assignmentStatus: "rejected",
+                    acceptedAt: null,
+                    liveLocation: { lat: 0, lng: 0, updatedAt: "" },
+                },
+                $push: {
+                    statusHistory: {
+                        status: "Out for Delivery",
+                        timestamp: now.toISOString(),
+                        note: trimmedReason
+                            ? `Delivery assignment rejected by ${partner.name}: ${trimmedReason}`
+                            : `Delivery assignment rejected by ${partner.name}`,
+                    },
+                },
+            },
+            { new: true }
+        );
+
+        if (!updatedOrder) {
+            res.json({
+                success: false,
+                message: "Pending assignment not found or already handled.",
+            });
+            return;
+        }
+
+        const shortId = updatedOrder._id.toString().slice(-6).toUpperCase();
+        await createNotification({
+            recipientRole: "seller",
+            recipientId: updatedOrder.sellerId || "broadcast",
+            title: "Delivery Assignment Rejected",
+            message: trimmedReason
+                ? `${partner.name} rejected order #${shortId} (${trimmedReason}). Please assign another active delivery partner.`
+                : `${partner.name} rejected order #${shortId}. Please assign another active delivery partner.`,
+            type: "delivery",
+            link: "/seller/orders",
+        });
+
+        res.json({
+            success: true,
+            message: "Delivery assignment rejected. The seller has been notified to reassign.",
         });
     } catch (error) {
         const message = error instanceof Error ? error.message : "Something went wrong";
@@ -700,6 +912,14 @@ export const completeDeliveryOrder = async (req: Request, res: Response): Promis
 
         if (!order) {
             res.json({ success: false, message: "Assigned order not found" });
+            return;
+        }
+
+        if (order.assignmentStatus === "pending") {
+            res.json({
+                success: false,
+                message: "Please accept this delivery assignment before completing delivery.",
+            });
             return;
         }
 
@@ -785,6 +1005,14 @@ export const cancelDeliveryOrder = async (req: Request, res: Response): Promise<
 
         if (!order) {
             res.json({ success: false, message: "Assigned order not found" });
+            return;
+        }
+
+        if (order.assignmentStatus === "pending") {
+            res.json({
+                success: false,
+                message: "Use Reject to decline a pending delivery assignment.",
+            });
             return;
         }
 
