@@ -157,7 +157,13 @@ export const placeOrderCOD = async (req: Request, res: Response): Promise<void> 
 export const placeOrderStripe = async (req: Request, res: Response): Promise<void> => {
     try {
         const { userId, items, address } = req.body;
-        const origin = req.headers.origin || 'http://localhost:5173';
+        const fallbackOrigin =
+            (process.env.FRONTEND_URL || "")
+                .split(",")
+                .map((item) => item.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, ""))
+                .find(Boolean) ||
+            (process.env.VERCEL ? 'https://kisan-ko.vercel.app' : 'http://localhost:5173');
+        const origin = req.headers.origin || fallbackOrigin;
 
         if (!address || !Array.isArray(items) || items.length === 0) {
             res.json({ success: false, message: 'Invalid data' });

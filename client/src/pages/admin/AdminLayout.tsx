@@ -3,6 +3,7 @@ import {
     BarChart3Icon,
     LogOutIcon,
     ShieldCheckIcon,
+    ShoppingBagIcon,
     StoreIcon,
     TruckIcon,
     UsersIcon,
@@ -15,6 +16,7 @@ export default function AdminLayout() {
 
     const adminLinks = [
         { to: "/admin", label: "Overview", icon: BarChart3Icon },
+        { to: "/admin/orders", label: "Orders", icon: ShoppingBagIcon },
         { to: "/admin/users", label: "Users", icon: UsersIcon },
         { to: "/admin/sellers", label: "Sellers", icon: StoreIcon },
         { to: "/admin/delivery-partners", label: "Delivery Partners", icon: TruckIcon },

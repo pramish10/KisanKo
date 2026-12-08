@@ -12,6 +12,7 @@ import {
     deleteSeller,
     deleteUser,
     getAllDeliveryPartners,
+    getAllOrdersForAdmin,
     getAllSellers,
     getAllUsers,
     getDeliveryPartnerDetails,
@@ -30,6 +31,7 @@ adminRouter.post("/login", adminLogin);
 adminRouter.get("/is-auth", authAdmin, isAdminAuth);
 adminRouter.get("/logout", adminLogout);
 adminRouter.get("/dashboard", authAdmin, adminDashboard);
+adminRouter.get("/orders", authAdmin, getAllOrdersForAdmin);
 
 // User management
 adminRouter.get("/users", authAdmin, getAllUsers);

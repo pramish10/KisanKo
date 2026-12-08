@@ -5,7 +5,8 @@ const isProduction = process.env.NODE_ENV === "production" || Boolean(process.en
 export const authCookieOptions = {
     httpOnly: true,
     secure: isProduction,
-    sameSite: (isProduction ? "none" : "strict") as "none" | "strict",
+    sameSite: (isProduction ? "lax" : "strict") as "lax" | "strict",
+    path: "/",
 };
 
 export const AUTH_COOKIE_NAMES = ["token", "sellerToken", "deliveryToken", "adminToken"] as const;

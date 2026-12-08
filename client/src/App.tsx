@@ -28,6 +28,7 @@ import DeliveryAccountSettings from "./pages/delivery/DeliveryAccountSettings";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminLayout from "./pages/admin/AdminLayout";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminOrders from "./pages/admin/AdminOrders";
 import AdminUsers from "./pages/admin/AdminUsers";
 import AdminSellers from "./pages/admin/AdminSellers";
 import AdminDeliveryPartners from "./pages/admin/AdminDeliveryPartners";
@@ -96,6 +97,7 @@ const App = () => {
                 <Route path="/admin/login" element={<AdminLogin />} />
                 <Route path="/admin" element={isAdmin ? <AdminLayout /> : <AdminLogin />}>
                     <Route index element={<AdminDashboard />} />
+                    <Route path="orders" element={<AdminOrders />} />
                     <Route path="users" element={<AdminUsers />} />
                     <Route path="sellers" element={<AdminSellers />} />
                     <Route path="delivery-partners" element={<AdminDeliveryPartners />} />

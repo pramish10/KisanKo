@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
     UsersIcon,
@@ -8,6 +8,7 @@ import {
     PackageIcon,
     BanknoteIcon,
     ArrowRightIcon,
+    RefreshCwIcon,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
@@ -28,13 +29,15 @@ interface AdminStats {
 }
 
 export default function AdminDashboard() {
-    const { currency, axios } = useAppContext();
+    const { currency, axios, setIsAdmin, navigate } = useAppContext();
     const [stats, setStats] = useState<AdminStats | null>(null);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
 
-    useEffect(() => {
-        const fetchDashboard = async () => {
+    const fetchDashboard = useCallback(
+        async (showRefreshSpinner = false) => {
+            if (showRefreshSpinner) setRefreshing(true);
             try {
                 const { data } = await axios.get("/api/admin/dashboard");
                 if (data.success && data.stats) {
@@ -43,6 +46,12 @@ export default function AdminDashboard() {
                         recentOrders: (data.stats.recentOrders || []).map(normalizeBackendOrder),
                     });
                 } else {
+                    if (data.message === "Not Authorized") {
+                        setIsAdmin(false);
+                        toast.error("Admin session expired. Please sign in again.");
+                        navigate("/admin/login");
+                        return;
+                    }
                     toast.error(data.message || "Failed to load admin overview");
                 }
             } catch (error) {
@@ -50,11 +59,62 @@ export default function AdminDashboard() {
                 toast.error(message);
             } finally {
                 setLoading(false);
+                setRefreshing(false);
+            }
+        },
+        [axios, navigate, setIsAdmin]
+    );
+
+    useEffect(() => {
+        let active = true;
+        const load = async () => {
+            try {
+                const { data } = await axios.get("/api/admin/dashboard");
+                if (!active) return;
+                if (data.success && data.stats) {
+                    setStats({
+                        ...data.stats,
+                        recentOrders: (data.stats.recentOrders || []).map(normalizeBackendOrder),
+                    });
+                } else {
+                    if (data.message === "Not Authorized") {
+                        setIsAdmin(false);
+                        toast.error("Admin session expired. Please sign in again.");
+                        navigate("/admin/login");
+                        return;
+                    }
+                    toast.error(data.message || "Failed to load admin overview");
+                }
+            } catch (error) {
+                if (!active) return;
+                const message = error instanceof Error ? error.message : "Something went wrong";
+                toast.error(message);
+            } finally {
+                if (active) setLoading(false);
             }
         };
+        load();
+        return () => {
+            active = false;
+        };
+    }, [axios, navigate, setIsAdmin]);
 
-        fetchDashboard();
-    }, [axios]);
+    useEffect(() => {
+        const handleFocus = () => {
+            fetchDashboard();
+        };
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === "visible") {
+                fetchDashboard();
+            }
+        };
+        window.addEventListener("focus", handleFocus);
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+        return () => {
+            window.removeEventListener("focus", handleFocus);
+            document.removeEventListener("visibilitychange", handleVisibilityChange);
+        };
+    }, [fetchDashboard]);
 
     if (loading) return <Loading />;
 
@@ -83,8 +143,9 @@ export default function AdminDashboard() {
         {
             label: "Total Orders",
             value: stats?.totalOrders ?? 0,
-            sub: "Completed & COD",
+            sub: "View all orders",
             icon: ShoppingBagIcon,
+            to: "/admin/orders",
         },
         {
             label: "Products",
@@ -102,11 +163,24 @@ export default function AdminDashboard() {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-xl font-semibold text-zinc-900">Platform Overview</h1>
-                <p className="text-sm text-app-text-light mt-0.5">
-                    Manage customers, sellers, and delivery partners across KisanKo.
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-xl font-semibold text-zinc-900">Platform Overview</h1>
+                    <p className="text-sm text-app-text-light mt-0.5">
+                        Manage customers, sellers, and delivery partners across KisanKo.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => fetchDashboard(true)}
+                    disabled={refreshing}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-app-border text-xs font-semibold text-zinc-700 hover:border-app-green hover:text-app-green transition-colors cursor-pointer disabled:opacity-60"
+                >
+                    <RefreshCwIcon
+                        className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
+                    />
+                    {refreshing ? "Refreshing..." : "Refresh"}
+                </button>
             </div>
 
             {/* Stat Cards */}
@@ -142,6 +216,12 @@ export default function AdminDashboard() {
             <div className="bg-white rounded-2xl border border-app-border overflow-hidden">
                 <div className="px-6 py-5 border-b border-app-border flex items-center justify-between">
                     <h2 className="text-lg font-semibold text-zinc-900">Recent Platform Orders</h2>
+                    <Link
+                        to="/admin/orders"
+                        className="text-sm font-medium text-app-orange hover:text-app-orange-dark transition-colors"
+                    >
+                        View All →
+                    </Link>
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm whitespace-nowrap">

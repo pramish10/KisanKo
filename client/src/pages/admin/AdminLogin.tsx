@@ -17,6 +17,13 @@ export default function AdminLogin() {
             setLoading(true);
             const { data } = await axios.post("/api/admin/login", { email, password });
             if (data.success) {
+                const { data: authCheck } = await axios.get("/api/admin/is-auth");
+                if (!authCheck.success) {
+                    toast.error(
+                        "Signed in, but your browser blocked the session cookie. Please allow cookies or refresh."
+                    );
+                    return;
+                }
                 clearOtherRoleSessions("admin");
                 setIsAdmin(true);
                 toast.success("Signed in to Admin Portal");

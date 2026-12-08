@@ -22,11 +22,15 @@ import {
     type AuthRole,
 } from "./AppContext";
 
-axios.defaults.withCredentials = true;
-axios.defaults.baseURL = (import.meta.env.VITE_BACKEND_URL || "")
+const configuredBackendUrl = (import.meta.env.VITE_BACKEND_URL || "")
     .trim()
     .replace(/^["']|["']$/g, "")
     .replace(/\/+$/, "");
+
+axios.defaults.withCredentials = true;
+// In production on Vercel, call same-origin /api/* (proxied via client/vercel.json)
+// so auth cookies are first-party and not blocked in Edge InPrivate / Safari / Incognito.
+axios.defaults.baseURL = import.meta.env.DEV ? configuredBackendUrl : "";
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
     const currency = "NPR ";

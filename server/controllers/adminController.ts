@@ -105,16 +105,17 @@ export const adminDashboard = async (_req: Request, res: Response): Promise<void
             Seller.countDocuments(),
             DeliveryPartner.countDocuments(),
             Product.countDocuments(),
-            Order.countDocuments(validOrderFilter),
+            Order.countDocuments(),
             Order.aggregate([
                 { $match: validOrderFilter },
                 { $group: { _id: null, total: { $sum: "$amount" } } },
             ]),
-            Order.find(validOrderFilter)
+            Order.find({})
                 .populate("items.product address")
                 .populate("userId", "name email")
+                .populate("deliveryPartner", "name email phone vehicleType")
                 .sort({ createdAt: -1 })
-                .limit(5),
+                .limit(10),
         ]);
 
         const totalRevenue = revenueAgg[0]?.total ?? 0;
@@ -132,6 +133,25 @@ export const adminDashboard = async (_req: Request, res: Response): Promise<void
                 recentOrders,
             },
         });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Something went wrong";
+        console.log(message);
+        res.json({ success: false, message });
+    }
+};
+
+// --- ORDERS MANAGEMENT ---
+
+// GET /api/admin/orders
+export const getAllOrdersForAdmin = async (_req: Request, res: Response): Promise<void> => {
+    try {
+        const orders = await Order.find({})
+            .populate("items.product address")
+            .populate("userId", "name email phone")
+            .populate("deliveryPartner", "name email phone vehicleType location isActive")
+            .sort({ createdAt: -1 });
+
+        res.json({ success: true, orders });
     } catch (error) {
         const message = error instanceof Error ? error.message : "Something went wrong";
         console.log(message);
