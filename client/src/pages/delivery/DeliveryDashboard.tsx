@@ -14,7 +14,9 @@ import DeliveryOrderCard from "../../components/Delivery/DeliveryOrderCard";
 import SetPartnerLocationModal from "../../components/Delivery/SetPartnerLocationModal";
 import Loading from "../../components/Loading";
 import { normalizeBackendOrder, useAppContext } from "../../context/AppContext";
+import { calculateDistanceKm } from "../../utils/mapIcons";
 import { triggerNotificationsRefresh } from "../../utils/notifications";
+import { reverseGeocode } from "../../utils/reverseGeocode";
 import type { GeoLocation, Order } from "../../types";
 
 type DeliveryTab = "nearby" | "active" | "completed";
@@ -32,6 +34,8 @@ export default function DeliveryDashboard() {
     // Live GPS tracking
     const [tracking, setTracking] = useState(false);
     const watchIdRef = useRef<number | null>(null);
+    const gpsGeocodeAbortRef = useRef<AbortController | null>(null);
+    const lastGpsGeocodeRef = useRef<{ lat: number; lng: number; timestamp: number } | null>(null);
     const [locationModalOpen, setLocationModalOpen] = useState(false);
 
     // Action states
@@ -152,6 +156,7 @@ export default function DeliveryDashboard() {
             if (watchIdRef.current !== null && navigator.geolocation) {
                 navigator.geolocation.clearWatch(watchIdRef.current);
             }
+            gpsGeocodeAbortRef.current?.abort();
         };
     }, []);
 
@@ -161,6 +166,7 @@ export default function DeliveryDashboard() {
                 navigator.geolocation.clearWatch(watchIdRef.current);
                 watchIdRef.current = null;
             }
+            gpsGeocodeAbortRef.current?.abort();
             setTracking(false);
             toast.success("Stopped live GPS sharing");
             return;
@@ -172,16 +178,49 @@ export default function DeliveryDashboard() {
         }
 
         setTracking(true);
+        lastGpsGeocodeRef.current = null;
         let firstFix = true;
         watchIdRef.current = navigator.geolocation.watchPosition(
             (pos) => {
-                void syncLocationToServer(
-                    pos.coords.latitude,
-                    pos.coords.longitude,
-                    undefined,
-                    firstFix
-                );
+                const isFirstFix = firstFix;
                 firstFix = false;
+                const { latitude, longitude } = pos.coords;
+
+                const last = lastGpsGeocodeRef.current;
+                const now = Date.now();
+                const shouldGeocode =
+                    isFirstFix ||
+                    !last ||
+                    (now - last.timestamp >= 15000 &&
+                        calculateDistanceKm(last.lat, last.lng, latitude, longitude) >= 0.15);
+
+                void (async () => {
+                    let resolvedAddress: string | undefined;
+                    if (shouldGeocode) {
+                        lastGpsGeocodeRef.current = {
+                            lat: latitude,
+                            lng: longitude,
+                            timestamp: now,
+                        };
+                        gpsGeocodeAbortRef.current?.abort();
+                        const controller = new AbortController();
+                        gpsGeocodeAbortRef.current = controller;
+                        try {
+                            const resolved = await reverseGeocode(
+                                latitude,
+                                longitude,
+                                controller.signal
+                            );
+                            if (resolved.formattedAddress) {
+                                resolvedAddress = resolved.formattedAddress;
+                            }
+                        } catch {
+                            // Keep existing address label if reverse geocoding fails or is aborted
+                        }
+                    }
+
+                    await syncLocationToServer(latitude, longitude, resolvedAddress, isFirstFix);
+                })();
             },
             () => {
                 setTracking(false);

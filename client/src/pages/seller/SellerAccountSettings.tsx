@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
     CalendarIcon,
@@ -6,6 +6,7 @@ import {
     CrosshairIcon,
     EyeIcon,
     EyeOffIcon,
+    Loader2Icon,
     LockIcon,
     LogOutIcon,
     MailIcon,
@@ -16,12 +17,13 @@ import {
     StoreIcon,
     UserIcon,
 } from "lucide-react";
-import { MapContainer, Marker, TileLayer, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import toast from "react-hot-toast";
 import Loading from "../../components/Loading";
-import MapBoundsHelper from "../../components/MapBoundsHelper";
 import { sellerMapIcon } from "../../utils/mapIcons";
+import { reverseGeocode } from "../../utils/reverseGeocode";
 import { useAppContext } from "../../context/AppContext";
 
 function ShopMapClickPicker({ onPick }: { onPick: (lat: number, lng: number) => void }) {
@@ -30,6 +32,23 @@ function ShopMapClickPicker({ onPick }: { onPick: (lat: number, lng: number) => 
             onPick(Number(e.latlng.lat.toFixed(5)), Number(e.latlng.lng.toFixed(5)));
         },
     });
+    return null;
+}
+
+function RecenterShopMap({ lat, lng }: { lat: number; lng: number }) {
+    const map = useMap();
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            map.invalidateSize();
+        }, 120);
+        return () => window.clearTimeout(timer);
+    }, [map]);
+
+    useEffect(() => {
+        map.setView([lat, lng], map.getZoom());
+    }, [lat, lng, map]);
+
     return null;
 }
 
@@ -79,8 +98,10 @@ const SellerAccountSettings = () => {
     const [shopLat, setShopLat] = useState<number>(seller?.location?.lat ?? 27.7215);
     const [shopLng, setShopLng] = useState<number>(seller?.location?.lng ?? 85.3208);
     const [locatingShop, setLocatingShop] = useState(false);
+    const [resolvingShopAddress, setResolvingShopAddress] = useState(false);
     const [savingProfile, setSavingProfile] = useState(false);
     const [savingShop, setSavingShop] = useState(false);
+    const shopGeocodeAbortRef = useRef<AbortController | null>(null);
 
     // Password form state
     const [currentPassword, setCurrentPassword] = useState("");
@@ -96,6 +117,12 @@ const SellerAccountSettings = () => {
         }
     }, [isSeller, seller, fetchSeller]);
 
+    useEffect(() => {
+        return () => {
+            shopGeocodeAbortRef.current?.abort();
+        };
+    }, []);
+
     if (!seller) {
         return <Loading />;
     }
@@ -109,10 +136,15 @@ const SellerAccountSettings = () => {
             setPhone(seller.phone || "");
         }
         if (nextRow === "shop") {
+            shopGeocodeAbortRef.current?.abort();
+            setResolvingShopAddress(false);
             setShopName(seller.shopName || "");
             setShopAddress(seller.location?.address || "Lazimpat Road, Kathmandu 44600");
             setShopLat(seller.location?.lat ?? 27.7215);
             setShopLng(seller.location?.lng ?? 85.3208);
+        } else if (openRow === "shop") {
+            shopGeocodeAbortRef.current?.abort();
+            setResolvingShopAddress(false);
         }
         setOpenRow(nextRow);
     };
@@ -147,6 +179,40 @@ const SellerAccountSettings = () => {
         }
     };
 
+    const handleShopMapPick = async (lat: number, lng: number) => {
+        const roundedLat = Number(lat.toFixed(5));
+        const roundedLng = Number(lng.toFixed(5));
+
+        setShopLat(roundedLat);
+        setShopLng(roundedLng);
+
+        shopGeocodeAbortRef.current?.abort();
+        const controller = new AbortController();
+        shopGeocodeAbortRef.current = controller;
+        setResolvingShopAddress(true);
+
+        try {
+            const resolved = await reverseGeocode(roundedLat, roundedLng, controller.signal);
+            if (resolved.formattedAddress) {
+                setShopAddress(resolved.formattedAddress);
+                toast.success("Pickup address filled from map location", {
+                    id: "seller-map-geocode",
+                });
+            }
+        } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") {
+                return;
+            }
+            toast.error("Could not auto-fill address for this pin. Please enter manually.", {
+                id: "seller-map-geocode",
+            });
+        } finally {
+            if (shopGeocodeAbortRef.current === controller) {
+                setResolvingShopAddress(false);
+            }
+        }
+    };
+
     const handleLocateShop = () => {
         if (!navigator.geolocation) {
             toast.error("Geolocation is not supported by your browser");
@@ -155,10 +221,8 @@ const SellerAccountSettings = () => {
         setLocatingShop(true);
         navigator.geolocation.getCurrentPosition(
             (pos) => {
-                setShopLat(Number(pos.coords.latitude.toFixed(5)));
-                setShopLng(Number(pos.coords.longitude.toFixed(5)));
                 setLocatingShop(false);
-                toast.success("Pinned your current store location");
+                void handleShopMapPick(pos.coords.latitude, pos.coords.longitude);
             },
             () => {
                 setLocatingShop(false);
@@ -487,7 +551,11 @@ const SellerAccountSettings = () => {
                                             <input
                                                 type="text"
                                                 value={shopAddress}
-                                                onChange={(e) => setShopAddress(e.target.value)}
+                                                onChange={(e) => {
+                                                    shopGeocodeAbortRef.current?.abort();
+                                                    setResolvingShopAddress(false);
+                                                    setShopAddress(e.target.value);
+                                                }}
                                                 placeholder="e.g. Lazimpat Road, Kathmandu"
                                                 className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-white border border-app-border text-sm focus:border-app-green"
                                             />
@@ -521,26 +589,41 @@ const SellerAccountSettings = () => {
                                                 attribution="&copy; OpenStreetMap contributors"
                                                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                                             />
-                                            <MapBoundsHelper points={[[shopLat, shopLng]]} maxZoom={15} />
+                                            <RecenterShopMap lat={shopLat} lng={shopLng} />
                                             <ShopMapClickPicker
                                                 onPick={(lat, lng) => {
-                                                    setShopLat(lat);
-                                                    setShopLng(lng);
+                                                    void handleShopMapPick(lat, lng);
                                                 }}
                                             />
                                             <Marker
                                                 position={[shopLat, shopLng]}
                                                 icon={sellerMapIcon(shopName || "Your Store")}
+                                                draggable
+                                                eventHandlers={{
+                                                    dragend: (event) => {
+                                                        const marker = event.target as L.Marker;
+                                                        const pos = marker.getLatLng();
+                                                        void handleShopMapPick(pos.lat, pos.lng);
+                                                    },
+                                                }}
                                             />
                                         </MapContainer>
                                     </div>
 
-                                    <p className="text-[11px] text-app-text-light">
-                                        Selected store coordinates:{" "}
-                                        <span className="font-mono text-app-text">
-                                            {shopLat.toFixed(5)}, {shopLng.toFixed(5)}
-                                        </span>
-                                    </p>
+                                    <div className="flex items-center justify-between gap-2 text-[11px] text-app-text-light">
+                                        <p>
+                                            Selected store coordinates:{" "}
+                                            <span className="font-mono text-app-text">
+                                                {shopLat.toFixed(5)}, {shopLng.toFixed(5)}
+                                            </span>
+                                        </p>
+                                        {resolvingShopAddress && (
+                                            <span className="inline-flex items-center gap-1 text-app-green font-medium">
+                                                <Loader2Icon className="size-3 animate-spin" />
+                                                Updating address...
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
 
                                 <div className="flex items-center gap-2.5 pt-1">
@@ -554,6 +637,8 @@ const SellerAccountSettings = () => {
                                     <button
                                         type="button"
                                         onClick={() => {
+                                            shopGeocodeAbortRef.current?.abort();
+                                            setResolvingShopAddress(false);
                                             setShopName(seller.shopName || "");
                                             setShopAddress(
                                                 seller.location?.address ||

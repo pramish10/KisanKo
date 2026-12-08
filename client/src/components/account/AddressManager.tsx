@@ -17,6 +17,7 @@ import "leaflet/dist/leaflet.css";
 import toast from "react-hot-toast";
 import { useAppContext, type AddressInput } from "../../context/AppContext";
 import { iconsForLeafpad } from "../../assets/assets";
+import { reverseGeocode } from "../../utils/reverseGeocode";
 import type { Address } from "../../types";
 
 const pinIcon = L.icon({
@@ -37,103 +38,6 @@ const EMPTY_FORM: AddressInput = {
     lat: DEFAULT_COORDS.lat,
     lng: DEFAULT_COORDS.lng,
 };
-
-interface NominatimAddress {
-    house_number?: string;
-    road?: string;
-    pedestrian?: string;
-    footway?: string;
-    path?: string;
-    neighbourhood?: string;
-    suburb?: string;
-    quarter?: string;
-    residential?: string;
-    hamlet?: string;
-    village?: string;
-    city_district?: string;
-    city?: string;
-    town?: string;
-    municipality?: string;
-    county?: string;
-    state_district?: string;
-    state?: string;
-    province?: string;
-    region?: string;
-    postcode?: string;
-}
-
-interface NominatimReverseResponse {
-    name?: string;
-    display_name?: string;
-    address?: NominatimAddress;
-    error?: string;
-}
-
-function parseReverseGeocode(data: NominatimReverseResponse) {
-    const addr = data.address ?? {};
-
-    const city =
-        addr.city ||
-        addr.town ||
-        addr.municipality ||
-        addr.village ||
-        addr.county ||
-        addr.state_district ||
-        "";
-
-    const state = addr.state || addr.province || addr.region || "";
-    const zip = addr.postcode || "";
-
-    const roadPart = [
-        addr.house_number,
-        addr.road || addr.pedestrian || addr.footway || addr.path,
-    ]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
-
-    const areaPart =
-        addr.neighbourhood ||
-        addr.suburb ||
-        addr.quarter ||
-        addr.residential ||
-        addr.hamlet ||
-        addr.city_district ||
-        "";
-
-    const streetParts: string[] = [];
-    const pushUnique = (val?: string) => {
-        const trimmed = val?.trim();
-        if (!trimmed) return;
-        const lower = trimmed.toLowerCase();
-        if (lower === city.toLowerCase() || lower === state.toLowerCase()) return;
-        if (streetParts.some((p) => p.toLowerCase() === lower)) return;
-        streetParts.push(trimmed);
-    };
-
-    if (data.name && !roadPart) {
-        pushUnique(data.name);
-    }
-    pushUnique(roadPart);
-    pushUnique(areaPart);
-
-    let street = streetParts.join(", ");
-    if (!street && data.display_name) {
-        street = data.display_name
-            .split(",")
-            .map((part) => part.trim())
-            .filter(Boolean)
-            .slice(0, 2)
-            .join(", ");
-    }
-
-    return {
-        address: street,
-        city,
-        state,
-        zip,
-    };
-}
 
 function LocationClickHandler({
     onPick,
@@ -228,27 +132,7 @@ const AddressManager = () => {
         setResolvingAddress(true);
 
         try {
-            const response = await fetch(
-                `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${roundedLat}&lon=${roundedLng}&addressdetails=1`,
-                {
-                    headers: {
-                        Accept: "application/json",
-                        "Accept-Language": "en",
-                    },
-                    signal: controller.signal,
-                }
-            );
-
-            if (!response.ok) {
-                throw new Error(`Reverse geocoding failed with status ${response.status}`);
-            }
-
-            const data: NominatimReverseResponse = await response.json();
-            if (data.error) {
-                throw new Error(data.error);
-            }
-
-            const resolved = parseReverseGeocode(data);
+            const resolved = await reverseGeocode(roundedLat, roundedLng, controller.signal);
             if (resolved.address || resolved.city || resolved.state || resolved.zip) {
                 setForm((prev) => {
                     const cityChanged =

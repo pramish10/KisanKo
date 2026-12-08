@@ -561,28 +561,30 @@ export default function DispatchDeliveryModal({
                                                             </div>
                                                         </div>
 
-                                                        <div className="mt-2 flex items-center justify-between text-[11px]">
+                                                        <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
                                                             <span
-                                                                className={`inline-flex items-center gap-1 ${
+                                                                className={`inline-flex items-center gap-1 min-w-0 ${
                                                                     partner.hasLiveLocation
                                                                         ? "text-green-700 font-medium"
                                                                         : "text-zinc-400"
                                                                 }`}
                                                             >
                                                                 <span
-                                                                    className={`size-1.5 rounded-full ${
+                                                                    className={`size-1.5 rounded-full shrink-0 ${
                                                                         partner.hasLiveLocation
                                                                             ? "bg-green-500"
                                                                             : "bg-zinc-300"
                                                                     }`}
                                                                 />
-                                                                {partner.hasLiveLocation
-                                                                    ? "Live GPS location"
-                                                                    : partner.location?.address ||
-                                                                      "Kathmandu area"}
+                                                                <span className="truncate">
+                                                                    {partner.location?.address ||
+                                                                        (partner.hasLiveLocation
+                                                                            ? "Live GPS location"
+                                                                            : "Kathmandu area")}
+                                                                </span>
                                                             </span>
                                                             {isSelected && (
-                                                                <span className="inline-flex items-center gap-1 text-app-green font-semibold">
+                                                                <span className="inline-flex items-center gap-1 text-app-green font-semibold shrink-0">
                                                                     <CheckCircle2Icon className="size-3.5" />
                                                                     Selected
                                                                 </span>

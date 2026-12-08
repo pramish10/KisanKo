@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CrosshairIcon, Loader2Icon, MapPinIcon, XIcon } from "lucide-react";
-import { MapContainer, Marker, TileLayer, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import toast from "react-hot-toast";
 import { riderMapIcon } from "../../utils/mapIcons";
-import MapBoundsHelper from "../MapBoundsHelper";
+import { reverseGeocode } from "../../utils/reverseGeocode";
 
 interface SetPartnerLocationModalProps {
     initialLat: number;
@@ -23,6 +24,23 @@ function ClickPicker({ onPick }: { onPick: (lat: number, lng: number) => void })
     return null;
 }
 
+function RecenterPartnerMap({ lat, lng }: { lat: number; lng: number }) {
+    const map = useMap();
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            map.invalidateSize();
+        }, 120);
+        return () => window.clearTimeout(timer);
+    }, [map]);
+
+    useEffect(() => {
+        map.setView([lat, lng], map.getZoom());
+    }, [lat, lng, map]);
+
+    return null;
+}
+
 export default function SetPartnerLocationModal({
     initialLat,
     initialLng,
@@ -34,7 +52,49 @@ export default function SetPartnerLocationModal({
     const [lng, setLng] = useState(initialLng || 85.324);
     const [address, setAddress] = useState(initialAddress || "Kathmandu, Nepal");
     const [locating, setLocating] = useState(false);
+    const [resolvingAddress, setResolvingAddress] = useState(false);
     const [saving, setSaving] = useState(false);
+    const geocodeAbortRef = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        return () => {
+            geocodeAbortRef.current?.abort();
+        };
+    }, []);
+
+    const handlePickLocation = async (newLat: number, newLng: number) => {
+        const roundedLat = Number(newLat.toFixed(5));
+        const roundedLng = Number(newLng.toFixed(5));
+
+        setLat(roundedLat);
+        setLng(roundedLng);
+
+        geocodeAbortRef.current?.abort();
+        const controller = new AbortController();
+        geocodeAbortRef.current = controller;
+        setResolvingAddress(true);
+
+        try {
+            const resolved = await reverseGeocode(roundedLat, roundedLng, controller.signal);
+            if (resolved.formattedAddress) {
+                setAddress(resolved.formattedAddress);
+                toast.success("Area name filled from map location", {
+                    id: "delivery-map-geocode",
+                });
+            }
+        } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") {
+                return;
+            }
+            toast.error("Could not auto-fill area name for this pin. Please enter manually.", {
+                id: "delivery-map-geocode",
+            });
+        } finally {
+            if (geocodeAbortRef.current === controller) {
+                setResolvingAddress(false);
+            }
+        }
+    };
 
     const handleUseGps = () => {
         if (!navigator.geolocation) {
@@ -44,10 +104,8 @@ export default function SetPartnerLocationModal({
         setLocating(true);
         navigator.geolocation.getCurrentPosition(
             (pos) => {
-                setLat(Number(pos.coords.latitude.toFixed(5)));
-                setLng(Number(pos.coords.longitude.toFixed(5)));
                 setLocating(false);
-                toast.success("Located your GPS coordinates");
+                void handlePickLocation(pos.coords.latitude, pos.coords.longitude);
             },
             () => {
                 setLocating(false);
@@ -117,26 +175,48 @@ export default function SetPartnerLocationModal({
                                     attribution="&copy; OpenStreetMap contributors"
                                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                                 />
-                                <MapBoundsHelper points={[[lat, lng]]} maxZoom={15} />
+                                <RecenterPartnerMap lat={lat} lng={lng} />
                                 <ClickPicker
                                     onPick={(newLat, newLng) => {
-                                        setLat(newLat);
-                                        setLng(newLng);
+                                        void handlePickLocation(newLat, newLng);
                                     }}
                                 />
-                                <Marker position={[lat, lng]} icon={riderMapIcon("You", true)} />
+                                <Marker
+                                    position={[lat, lng]}
+                                    icon={riderMapIcon("You", true)}
+                                    draggable
+                                    eventHandlers={{
+                                        dragend: (event) => {
+                                            const marker = event.target as L.Marker;
+                                            const pos = marker.getLatLng();
+                                            void handlePickLocation(pos.lat, pos.lng);
+                                        },
+                                    }}
+                                />
                             </MapContainer>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                                    Area / Landmark Label
-                                </label>
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                    <label className="block text-xs font-semibold text-zinc-700">
+                                        Area / Landmark Label
+                                    </label>
+                                    {resolvingAddress && (
+                                        <span className="inline-flex items-center gap-1 text-[11px] text-app-green font-medium">
+                                            <Loader2Icon className="size-3 animate-spin" />
+                                            Updating...
+                                        </span>
+                                    )}
+                                </div>
                                 <input
                                     type="text"
                                     value={address}
-                                    onChange={(e) => setAddress(e.target.value)}
+                                    onChange={(e) => {
+                                        geocodeAbortRef.current?.abort();
+                                        setResolvingAddress(false);
+                                        setAddress(e.target.value);
+                                    }}
                                     placeholder="e.g. Baneshwor, Kathmandu"
                                     className="w-full px-3 py-2 rounded-lg border border-app-border text-xs focus:border-app-green outline-none"
                                 />
